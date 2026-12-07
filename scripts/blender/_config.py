@@ -63,6 +63,7 @@ def load_config(argv: list[str] | None = None) -> dict[str, Any]:
 
     proj = toml_data.get("project", {})
     cf = toml_data.get("coordinate_frame", {})
+    w49 = toml_data.get("world_49km", {})
     bl = toml_data.get("blender", {})
 
     core_grid_size = int(cf.get("core_grid_size", 8192))
@@ -72,10 +73,43 @@ def load_config(argv: list[str] | None = None) -> dict[str, Any]:
     sub_per_tile = int(cf.get("sub_per_tile", 4))
 
     export_24km_dir = Path(payload.get("export_24km_dir", root / "data" / "export_24km"))
+    dem_49km_raw_su = Path(
+        payload.get("dem_49km_raw_su", root / "data" / "export_49km" / "gibraltar_49km_su.f32")
+    )
+    outer_buildings_cache_json = Path(
+        payload.get(
+            "outer_buildings_cache_json",
+            root / "data" / "source" / "strait_outer_buildings.json",
+        )
+    )
+    outer_roads_cache_json = Path(
+        payload.get(
+            "outer_roads_cache_json",
+            root / "data" / "source" / "strait_outer_roads.json",
+        )
+    )
     phase3_dir = Path(payload.get("phase3_dir", root / "data" / "phase3"))
     blend_dir = Path(payload.get("blend_dir", root / "blend"))
     build_dir = Path(payload.get("build_dir", root / "build"))
+    world_name = str(proj.get("world_name", "gibraltar"))
     assets_addon_name = str(proj.get("assets_addon_name", "gibraltar_assets"))
+    world_layers_dir = Path(
+        payload.get("world_layers_dir", build_dir / "src" / world_name / "data" / "layers")
+    )
+    w_grid_size = int(payload.get("world_grid_size", w49.get("grid_size", 16384)))
+    w_cell_size = float(payload.get("world_cell_size_m", w49.get("cell_size_m", 3.0)))
+    w_land_range = int(w49.get("land_range", 1024))
+    w_sat_res = float(payload.get("world_sat_res_m", w49.get("sat_res_m", 2.0)))
+    w_tile_size_px = int(payload.get("world_tile_size_px", w49.get("tile_size_px", 2048)))
+    w_lg_per_tile = int(w49.get("landgrid_cells_per_tile", 80))
+    w_extent_m = w_grid_size * w_cell_size
+    w_layer_cell_m = w_extent_m / w_land_range
+    default_step_px = int(round((w_lg_per_tile * w_layer_cell_m) / w_sat_res))
+    w_step_px = int(payload.get("world_step_px", default_step_px))
+    w_full_px = int(round(w_extent_m / w_sat_res))
+    default_num_tiles = (w_full_px + w_step_px - 1) // w_step_px
+    w_num_tiles = int(payload.get("world_num_tiles", default_num_tiles))
+    hdr_cfg = w49.get("hdr_calibration", {})
 
     return {
         "workspace_root": root,
@@ -83,6 +117,10 @@ def load_config(argv: list[str] | None = None) -> dict[str, Any]:
         "world_db_path": Path(payload.get("world_db_path", root / "data" / "gibraltar_world.db")),
         "export_24km_dir": export_24km_dir,
         "dem_npy": export_24km_dir / "gibraltar_24km_dem.npy",
+        "dem_49km_raw_su": dem_49km_raw_su,
+        "outer_buildings_cache_json": outer_buildings_cache_json,
+        "outer_roads_cache_json": outer_roads_cache_json,
+        "world_layers_dir": world_layers_dir,
         "osm_24km_json": export_24km_dir / "gibraltar_24km_osm.json",
         "manifest_json": export_24km_dir / "manifest.json",
         "aligned_manifest_json": Path(
@@ -110,6 +148,18 @@ def load_config(argv: list[str] | None = None) -> dict[str, Any]:
         "cliff_lod_targets": list(payload.get("cliff_lod_targets", bl.get("cliff_lod_targets", [2400, 600, 160]))),
         "skyline_cell_m": float(payload.get("skyline_cell_m", bl.get("skyline_cell_m", 200.0))),
         "skyline_max_per_cell": int(payload.get("skyline_max_per_cell", bl.get("skyline_max_per_cell", 25))),
+        "mockup_cell_m": float(payload.get("mockup_cell_m", bl.get("mockup_cell_m", 250.0))),
+        "mockup_max_per_cell": int(payload.get("mockup_max_per_cell", bl.get("mockup_max_per_cell", 40))),
+        "world_shift_easting_m": float(payload.get("world_shift_easting_m", w49.get("shift_easting_m", 14496.0))),
+        "world_shift_northing_m": float(payload.get("world_shift_northing_m", w49.get("shift_northing_m", 24576.0))),
+        "world_grid_size": w_grid_size,
+        "world_cell_size_m": w_cell_size,
+        "world_sat_res_m": w_sat_res,
+        "world_tile_size_px": w_tile_size_px,
+        "world_step_px": w_step_px,
+        "world_num_tiles": w_num_tiles,
+        "world_hdr_gain": float(payload.get("world_hdr_gain", hdr_cfg.get("gain", 0.72))),
+        "world_hdr_gamma": float(payload.get("world_hdr_gamma", hdr_cfg.get("gamma", 1.12))),
         "core_grid_size": core_grid_size,
         "core_cell_size_m": core_cell_size_m,
         "core_extent_m": core_extent_m,

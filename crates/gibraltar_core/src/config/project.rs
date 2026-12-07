@@ -18,6 +18,8 @@ pub struct ProjectConfig {
     pub world_49km: World49KmConfig,
     pub benchmark_wrp: BenchmarkWrpConfig,
     pub blender: BlenderConfig,
+    #[serde(default)]
+    pub workshop: WorkshopConfig,
 }
 
 impl ProjectConfig {
@@ -54,6 +56,17 @@ impl ProjectConfig {
         if self.world_49km.road_types.is_empty() {
             return Err(CoreError::ConfigValidation {
                 reason: "world_49km.road_types must define at least one road class".to_owned(),
+            });
+        }
+        if !matches!(
+            self.workshop.visibility.as_str(),
+            "public" | "friends_only" | "private" | "unlisted"
+        ) {
+            return Err(CoreError::ConfigValidation {
+                reason: format!(
+                    "workshop.visibility `{}` must be one of public, friends_only, private, unlisted",
+                    self.workshop.visibility
+                ),
             });
         }
         Ok(())
@@ -375,4 +388,40 @@ pub struct BlenderConfig {
     pub cliff_lod_targets: Vec<u32>,
     pub skyline_cell_m: f64,
     pub skyline_max_per_cell: usize,
+    #[serde(default = "default_mockup_cell_m")]
+    pub mockup_cell_m: f64,
+    #[serde(default = "default_mockup_max_per_cell")]
+    pub mockup_max_per_cell: usize,
+}
+
+fn default_mockup_cell_m() -> f64 {
+    250.0
+}
+
+fn default_mockup_max_per_cell() -> usize {
+    40
+}
+
+/// Declarative Steam Workshop / HEMTT publishing configuration (`[workshop]` in `gibraltar.toml`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkshopConfig {
+    pub version: String,
+    pub prefix: String,
+    pub title: String,
+    pub language: String,
+    pub visibility: String,
+    pub tags: Vec<String>,
+}
+
+impl Default for WorkshopConfig {
+    fn default() -> Self {
+        Self {
+            version: "0.1.0".to_owned(),
+            prefix: "gibraltar".to_owned(),
+            title: "Strait of Gibraltar 49.15km (WIP)".to_owned(),
+            language: "english".to_owned(),
+            visibility: "unlisted".to_owned(),
+            tags: vec!["Mod".to_owned(), "Terrain".to_owned()],
+        }
+    }
 }

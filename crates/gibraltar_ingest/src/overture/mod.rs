@@ -1,9 +1,12 @@
 //! Overture Maps STAC collection discovery and local disk-cached release ingestion.
 
 pub mod http_reader;
+mod outer_buildings;
 mod parquet_reader;
 mod stac;
 pub mod wkb_decode;
+
+pub use outer_buildings::{OuterBuildingRecord, fetch_outer_strait_buildings};
 
 use std::path::Path;
 use std::time::Duration;

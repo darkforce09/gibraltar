@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import re
 import sys
 from pathlib import Path
@@ -37,11 +38,30 @@ from _config import load_config
 _CFG = load_config()
 PROJECT_ROOT = _CFG["workspace_root"]
 EXPORT_DIR = _CFG["export_24km_dir"]
+DEM_49KM_PATH = _CFG["dem_49km_raw_su"]
+OUTER_BUILDINGS_PATH = _CFG["outer_buildings_cache_json"]
+OUTER_ROADS_PATH = _CFG["outer_roads_cache_json"]
+WORLD_LAYERS_DIR = _CFG["world_layers_dir"]
+ASSETS_SRC_DIR = _CFG["assets_src_dir"]
+PLACEMENTS_JSON = _CFG["placements_custom_json"]
 BLEND_OUT = _CFG["output_blend"] or (_CFG["blend_dir"] / "gibraltar_24km.blend")
 
 TILES_N = int(_CFG["tiles_n"])
 SUB_PER_TILE = int(_CFG["sub_per_tile"])
 SUB_N = TILES_N * SUB_PER_TILE
+WORLD_SHIFT_E = float(_CFG["world_shift_easting_m"])
+WORLD_SHIFT_N = float(_CFG["world_shift_northing_m"])
+WORLD_GRID_N = int(_CFG["world_grid_size"])
+WORLD_CELL_M = float(_CFG["world_cell_size_m"])
+WORLD_EXTENT_M = WORLD_GRID_N * WORLD_CELL_M
+WORLD_SAT_RES_M = float(_CFG["world_sat_res_m"])
+WORLD_TILE_SIZE_PX = int(_CFG["world_tile_size_px"])
+WORLD_STEP_PX = int(_CFG["world_step_px"])
+WORLD_NUM_TILES = int(_CFG["world_num_tiles"])
+WORLD_HDR_GAIN = float(_CFG["world_hdr_gain"])
+WORLD_HDR_GAMMA = float(_CFG["world_hdr_gamma"])
+P3D_HDR_GAIN = float(_CFG["p3d_hdr_gain"])
+P3D_HDR_GAMMA = float(_CFG["p3d_hdr_gamma"])
 
 
 def get_or_create_collection(name: str, parent: bpy.types.Collection | None = None) -> bpy.types.Collection:
@@ -102,7 +122,12 @@ def make_material(name: str, rgba: tuple[float, float, float, float], roughness:
     return mat
 
 
-def make_sat_material(name: str, png_path: Path) -> bpy.types.Material:
+def make_sat_material(
+    name: str,
+    png_path: Path,
+    inv_hdr_gain: float | None = None,
+    inv_hdr_gamma: float | None = None,
+) -> bpy.types.Material:
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -111,13 +136,64 @@ def make_sat_material(name: str, png_path: Path) -> bpy.types.Material:
     if "Specular IOR Level" in bsdf.inputs:
         bsdf.inputs["Specular IOR Level"].default_value = 0.08
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.location = (-360, 260)
+    tex.location = (-560, 260)
     img = bpy.data.images.load(str(png_path), check_existing=True)
     img.colorspace_settings.name = "sRGB"
     tex.image = img
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if inv_hdr_gain is not None and inv_hdr_gamma is not None and inv_hdr_gain > 0.05 and inv_hdr_gamma > 0.05:
+        scale_node = nt.nodes.new("ShaderNodeVectorMath")
+        scale_node.operation = "SCALE"
+        scale_node.location = (-320, 260)
+        scale_node.inputs["Scale"].default_value = 1.0 / inv_hdr_gain
+        gamma_node = nt.nodes.new("ShaderNodeGamma")
+        gamma_node.location = (-140, 260)
+        gamma_node.inputs["Gamma"].default_value = 1.0 / inv_hdr_gamma
+        nt.links.new(tex.outputs["Color"], scale_node.inputs[0])
+        nt.links.new(scale_node.outputs["Vector"], gamma_node.inputs["Color"])
+        nt.links.new(gamma_node.outputs["Color"], bsdf.inputs["Base Color"])
+    else:
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.nodes.active = tex
     return mat
+
+
+def sample_dem_49km_su_grid(dem_su: np.ndarray, wx: np.ndarray, wy: np.ndarray) -> np.ndarray:
+    """Vectorized bilinear lookup on south-up 16384x16384 f32 49.15 km DEM."""
+    col = np.clip(wx / WORLD_CELL_M, 0.0, WORLD_GRID_N - 1.0001)
+    row = np.clip(wy / WORLD_CELL_M, 0.0, WORLD_GRID_N - 1.0001)
+    c0 = np.floor(col).astype(np.int32)
+    r0 = np.floor(row).astype(np.int32)
+    fx = (col - c0).astype(np.float32)
+    fy = (row - r0).astype(np.float32)
+    z00 = dem_su[r0, c0]
+    z10 = dem_su[r0, c0 + 1]
+    z01 = dem_su[r0 + 1, c0]
+    z11 = dem_su[r0 + 1, c0 + 1]
+    return (
+        z00 * (1.0 - fx) * (1.0 - fy)
+        + z10 * fx * (1.0 - fy)
+        + z01 * (1.0 - fx) * fy
+        + z11 * fx * fy
+    ).astype(np.float32)
+
+
+def sample_dem_49km_su_scalar(dem_su: np.ndarray, wx: float, wy: float) -> float:
+    col = wx / WORLD_CELL_M
+    row = wy / WORLD_CELL_M
+    c0 = max(0, min(WORLD_GRID_N - 2, int(math.floor(col))))
+    r0 = max(0, min(WORLD_GRID_N - 2, int(math.floor(row))))
+    fx = max(0.0, min(1.0, col - c0))
+    fy = max(0.0, min(1.0, row - r0))
+    z00 = float(dem_su[r0, c0])
+    z10 = float(dem_su[r0, c0 + 1])
+    z01 = float(dem_su[r0 + 1, c0])
+    z11 = float(dem_su[r0 + 1, c0 + 1])
+    return (
+        z00 * (1.0 - fx) * (1.0 - fy)
+        + z10 * fx * (1.0 - fy)
+        + z01 * (1.0 - fx) * fy
+        + z11 * fx * fy
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -624,9 +700,129 @@ def build_outer_terrain_tiles(
     return count
 
 
-def build_water(extent: float, col: bpy.types.Collection) -> None:
+def build_strait_49km_ring(
+    dem_su: np.ndarray,
+    core_extent: float,
+    layers_dir: Path,
+    col_ring: bpy.types.Collection,
+) -> int:
+    """
+    Build the outer 49.15 km Strait of Gibraltar terrain ring from the 13x13 PNOA/Esri layer tiles
+    at exact 48.0 m quad spacing (exact integer divisor of both 3,840 m layer tiles and the
+    [14496..39072] x [24576..49152] 24.58 km core cutout -> zero gap, zero overlap/Z-fighting!).
+    Vertices are shifted into canonical 24.58 km core-local space (`core = world - (shift_e, shift_n)`).
+    """
+    if not layers_dir.is_dir():
+        return 0
+    step_m = WORLD_STEP_PX * WORLD_SAT_RES_M
+    tile_span_m = WORLD_TILE_SIZE_PX * WORLD_SAT_RES_M
+    half_ov_m = ((WORLD_TILE_SIZE_PX - WORLD_STEP_PX) // 2) * WORLD_SAT_RES_M
+    quad_m = 48.0
+
+    core_wx0 = WORLD_SHIFT_E
+    core_wx1 = WORLD_SHIFT_E + core_extent
+    core_wy0 = WORLD_SHIFT_N
+    core_wy1 = WORLD_SHIFT_N + core_extent
+    count = 0
+
+    for tx in range(WORLD_NUM_TILES):
+        wx0 = max(0.0, tx * step_m)
+        wx1 = min(WORLD_EXTENT_M, (tx + 1) * step_m)
+        nx = int(round((wx1 - wx0) / quad_m)) + 1
+        if nx < 2:
+            continue
+        img_wx0 = tx * step_m - half_ov_m
+        img_wx1 = img_wx0 + tile_span_m
+
+        for ty in range(WORLD_NUM_TILES):
+            wy_north = min(WORLD_EXTENT_M, WORLD_EXTENT_M - ty * step_m)
+            wy_south = max(0.0, WORLD_EXTENT_M - (ty + 1) * step_m)
+            ny = int(round((wy_north - wy_south) / quad_m)) + 1
+            if ny < 2:
+                continue
+
+            # Skip tiles completely inside the 24.58 km core
+            if wx0 >= core_wx0 and wx1 <= core_wx1 and wy_south >= core_wy0 and wy_north <= core_wy1:
+                continue
+
+            png_path = layers_dir / f"s_{tx:03d}_{ty:03d}_lco.png"
+            if not png_path.is_file():
+                continue
+
+            xs_w = np.linspace(wx0, wx1, nx, dtype=np.float64)
+            ys_w = np.linspace(wy_south, wy_north, ny, dtype=np.float64)
+            gx_w, gy_w = np.meshgrid(xs_w, ys_w)
+
+            # Quad centers in 49 km world space; mask out any quad inside the 24.58 km core
+            qcx = 0.5 * (xs_w[:-1] + xs_w[1:])[None, :]
+            qcy = 0.5 * (ys_w[:-1] + ys_w[1:])[:, None]
+            in_core = (qcx > core_wx0) & (qcx < core_wx1) & (qcy > core_wy0) & (qcy < core_wy1)
+            qr, qc = np.nonzero(~in_core)
+            n_quads = len(qr)
+            if n_quads == 0:
+                continue
+
+            gz = sample_dem_49km_su_grid(dem_su, gx_w, gy_w)
+            gz = np.where(gz <= 0.05, -0.45, gz).astype(np.float32)
+
+            coords = np.empty((ny * nx, 3), dtype=np.float32)
+            coords[:, 0] = (gx_w - WORLD_SHIFT_E).ravel().astype(np.float32)
+            coords[:, 1] = (gy_w - WORLD_SHIFT_N).ravel().astype(np.float32)
+            coords[:, 2] = gz.ravel()
+
+            v0 = (qr * nx + qc).astype(np.int32)
+            v1 = v0 + 1
+            v2 = v0 + nx + 1
+            v3 = v0 + nx
+            loops = np.empty(n_quads * 4, dtype=np.int32)
+            loops[0::4] = v0
+            loops[1::4] = v1
+            loops[2::4] = v2
+            loops[3::4] = v3
+
+            name = f"Strait49_Tile_{tx:02d}_{ty:02d}"
+            mesh = bpy.data.meshes.new(f"{name}_Mesh")
+            mesh.vertices.add(ny * nx)
+            mesh.vertices.foreach_set("co", coords.ravel())
+            mesh.loops.add(n_quads * 4)
+            mesh.loops.foreach_set("vertex_index", loops)
+            mesh.polygons.add(n_quads)
+            mesh.polygons.foreach_set("loop_start", np.arange(0, n_quads * 4, 4, dtype=np.int32))
+            mesh.polygons.foreach_set("loop_total", np.full(n_quads, 4, dtype=np.int32))
+            mesh.polygons.foreach_set("use_smooth", np.ones(n_quads, dtype=bool))
+
+            img_wy_north = WORLD_EXTENT_M - (ty * step_m - half_ov_m)
+            img_wy_south = img_wy_north - tile_span_m
+            u_vert = ((gx_w.ravel() - img_wx0) / (img_wx1 - img_wx0)).astype(np.float32)
+            v_vert = ((gy_w.ravel() - img_wy_south) / (img_wy_north - img_wy_south)).astype(np.float32)
+            uvs = np.empty(n_quads * 4 * 2, dtype=np.float32)
+            uvs[0::2] = u_vert[loops]
+            uvs[1::2] = v_vert[loops]
+            uv_layer = mesh.uv_layers.new(name="UVMap")
+            uv_layer.data.foreach_set("uv", uvs)
+            mesh.update(calc_edges=True)
+
+            mat = make_sat_material(
+                f"Strait49_Sat_{tx:02d}_{ty:02d}",
+                png_path,
+                inv_hdr_gain=WORLD_HDR_GAIN,
+                inv_hdr_gamma=WORLD_HDR_GAMMA,
+            )
+            obj = bpy.data.objects.new(name, mesh)
+            obj.data.materials.append(mat)
+            col_ring.objects.link(obj)
+            count += 1
+    return count
+
+
+def build_water(extent: float, col: bpy.types.Collection, full_49km: bool = False) -> None:
     mesh = bpy.data.meshes.new("Gibraltar_Water_Mesh")
-    mesh.from_pydata([(0.0, 0.0, 0.0), (extent, 0.0, 0.0), (extent, extent, 0.0), (0.0, extent, 0.0)], [], [(0, 1, 2, 3)])
+    if full_49km:
+        x0, x1 = -WORLD_SHIFT_E, WORLD_EXTENT_M - WORLD_SHIFT_E
+        y0, y1 = -WORLD_SHIFT_N, WORLD_EXTENT_M - WORLD_SHIFT_N
+    else:
+        x0, x1, y0, y1 = 0.0, extent, 0.0, extent
+    mesh.from_pydata([(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)], [], [(0, 1, 2, 3)])
     mesh.update()
     obj = bpy.data.objects.new("Gibraltar_Sea", mesh)
     col.objects.link(obj)
@@ -716,6 +912,372 @@ def build_roads(osm: dict, dem_raw: np.ndarray, extent: float, col: bpy.types.Co
         "runway_quads": build_road_ribbon_mesh("OSM_Airport_Runway", osm.get("runways", []), dem_raw, extent, 0.45, m_runway, col),
         "pier_quads": build_road_ribbon_mesh("OSM_Harbour_Piers", osm.get("piers", []), dem_raw, extent, 0.50, m_pier, col),
     }
+
+
+def build_outer_strait_roads(
+    dem_su: np.ndarray,
+    outer_roads_path: Path,
+    col: bpy.types.Collection,
+) -> int:
+    """Build surface-conforming road ribbons for outer 49.15 km Strait highways (Tarifa, Ceuta, Morocco)."""
+    if not outer_roads_path.is_file():
+        return 0
+    ways = json.loads(outer_roads_path.read_text(encoding="utf-8"))
+    if not isinstance(ways, list) or not ways:
+        return 0
+
+    width_by_hw = {
+        "motorway": 12.0,
+        "motorway_link": 9.0,
+        "trunk": 10.0,
+        "trunk_link": 8.0,
+        "primary": 9.0,
+        "primary_link": 7.5,
+        "secondary": 7.5,
+        "secondary_link": 6.5,
+        "tertiary": 6.5,
+        "tertiary_link": 5.5,
+    }
+    bm = bmesh.new()
+    seg_count = 0
+    for way in ways:
+        pts = way.get("pts", [])
+        if len(pts) < 2:
+            continue
+        half_w = width_by_hw.get(str(way.get("hw", "")), 7.0) * 0.5
+        arr = np.asarray(pts, dtype=np.float64)
+        n_pts = len(arr)
+        normals = np.zeros((n_pts, 2), dtype=np.float64)
+        for i in range(n_pts):
+            if i == 0:
+                d = arr[1] - arr[0]
+            elif i == n_pts - 1:
+                d = arr[-1] - arr[-2]
+            else:
+                d = arr[i + 1] - arr[i - 1]
+            ln = math.hypot(float(d[0]), float(d[1]))
+            normals[i] = (-d[1] / ln, d[0] / ln) if ln >= 1e-4 else (0.0, 1.0)
+
+        left_w = np.clip(arr + normals * half_w, 0.0, WORLD_EXTENT_M)
+        right_w = np.clip(arr - normals * half_w, 0.0, WORLD_EXTENT_M)
+        zl = sample_dem_49km_su_grid(dem_su, left_w[:, 0], left_w[:, 1]) + 0.55
+        zr = sample_dem_49km_su_grid(dem_su, right_w[:, 0], right_w[:, 1]) + 0.55
+
+        l_verts = [
+            bm.verts.new((float(left_w[i, 0] - WORLD_SHIFT_E), float(left_w[i, 1] - WORLD_SHIFT_N), float(zl[i])))
+            for i in range(n_pts)
+        ]
+        r_verts = [
+            bm.verts.new((float(right_w[i, 0] - WORLD_SHIFT_E), float(right_w[i, 1] - WORLD_SHIFT_N), float(zr[i])))
+            for i in range(n_pts)
+        ]
+        for i in range(n_pts - 1):
+            try:
+                bm.faces.new((l_verts[i], r_verts[i], r_verts[i + 1], l_verts[i + 1]))
+                seg_count += 1
+            except ValueError:
+                pass
+
+    if seg_count == 0:
+        bm.free()
+        return 0
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new("OSM_Roads_Strait_Outer_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    mat = bpy.data.materials.get("Road_Major_Asphalt") or make_material(
+        "Road_Major_Asphalt", (0.14, 0.14, 0.15, 1.0), roughness=0.85
+    )
+    obj = bpy.data.objects.new("OSM_Roads_Strait_Outer", mesh)
+    obj.data.materials.append(mat)
+    col.objects.link(obj)
+    return seg_count
+
+
+def _convex_hull_2d(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    uniq = sorted(set(pts))
+    if len(uniq) <= 2:
+        return uniq
+
+    def cross(o: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[float, float]] = []
+    for p in uniq:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0.0:
+            lower.pop()
+        lower.append(p)
+    upper: list[tuple[float, float]] = []
+    for p in reversed(uniq):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0.0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def _compute_min_obb_2d(
+    pts: list[tuple[float, float]],
+) -> tuple[float, float, float, float, float] | None:
+    hull = _convex_hull_2d(pts)
+    n = len(hull)
+    if n < 3:
+        return None
+    best_area = float("inf")
+    best: tuple[float, float, float, float, float] | None = None
+    for i in range(n):
+        x0, y0 = hull[i]
+        x1, y1 = hull[(i + 1) % n]
+        dx, dy = x1 - x0, y1 - y0
+        elen = math.hypot(dx, dy)
+        if elen < 1e-6:
+            continue
+        ux, uy = dx / elen, dy / elen
+        vx, vy = -uy, ux
+        min_u = min_v = float("inf")
+        max_u = max_v = float("-inf")
+        for px, py in hull:
+            pu = px * ux + py * uy
+            pv = px * vx + py * vy
+            if pu < min_u:
+                min_u = pu
+            if pu > max_u:
+                max_u = pu
+            if pv < min_v:
+                min_v = pv
+            if pv > max_v:
+                max_v = pv
+        w = max_u - min_u
+        l = max_v - min_v
+        area = w * l
+        if area < best_area:
+            best_area = area
+            cu = 0.5 * (min_u + max_u)
+            cv = 0.5 * (min_v + max_v)
+            cx = cu * ux + cv * vx
+            cy = cu * uy + cv * vy
+            yaw = math.atan2(uy, ux)
+            best = (cx, cy, w, l, yaw)
+    return best
+
+
+def _find_layer_collection(lc: bpy.types.LayerCollection, name: str) -> bpy.types.LayerCollection | None:
+    if lc.collection.name == name:
+        return lc
+    for child in lc.children:
+        found = _find_layer_collection(child, name)
+        if found is not None:
+            return found
+    return None
+
+
+def _build_mockup_obb_mesh(
+    name: str,
+    records: list[dict[str, Any]],
+    dem_su: np.ndarray,
+    in_world_space: bool,
+    exclusions_world: list[tuple[float, float, float]],
+    mat: bpy.types.Material,
+    col: bpy.types.Collection,
+    rng: random.Random,
+) -> int:
+    """Vectorized NumPy OBB mockup cube mesh builder positioned in canonical core-local space."""
+    grid_n = 8
+    n_walls = 12
+    shift_x = 0.0 if in_world_space else WORLD_SHIFT_E
+    shift_y = 0.0 if in_world_space else WORLD_SHIFT_N
+
+    def swatch_uvs(pidx: int) -> tuple[float, float, float, float]:
+        r_i = pidx // grid_n
+        c_i = pidx % grid_n
+        u0 = (c_i + 0.15) / grid_n
+        u1 = (c_i + 0.85) / grid_n
+        v1 = 1.0 - (r_i + 0.15) / grid_n
+        v0 = 1.0 - (r_i + 0.85) / grid_n
+        return (u0, v0, u1, v1)
+
+    cube_faces = np.array(
+        [
+            [0, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [1, 2, 6, 5],
+            [2, 3, 7, 6],
+            [3, 0, 4, 7],
+        ],
+        dtype=np.int32,
+    )
+    verts_list: list[list[float]] = []
+    uvs_list: list[float] = []
+    placed = 0
+
+    for b in records:
+        ring = b.get("footprint") or b.get("ring") or b.get("pts") or b.get("coords")
+        if not ring or len(ring) < 3:
+            continue
+        pts = [(float(p[0]) + shift_x, float(p[1]) + shift_y) for p in ring]
+        if len(pts) >= 2 and abs(pts[0][0] - pts[-1][0]) < 1e-4 and abs(pts[0][1] - pts[-1][1]) < 1e-4:
+            pts = pts[:-1]
+        if len(pts) < 3:
+            continue
+        obb = _compute_min_obb_2d(pts)
+        if obb is None:
+            continue
+        cx, cy, w, l, yaw = obb
+        if w < 1.8 or l < 1.8 or (w * l) < 5.0:
+            continue
+        if not (40.0 <= cx <= WORLD_EXTENT_M - 40.0 and 40.0 <= cy <= WORLD_EXTENT_M - 40.0):
+            continue
+        if exclusions_world and any(
+            (cx - hx) ** 2 + (cy - hy) ** 2 < hr * hr for hx, hy, hr in exclusions_world
+        ):
+            continue
+
+        hw = 0.5 * w
+        hl = 0.5 * l
+        ca = math.cos(yaw)
+        sa = math.sin(yaw)
+        corners = [
+            (cx + sx * hw * ca - sy * hl * sa, cy + sx * hw * sa + sy * hl * ca)
+            for sx, sy in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))
+        ]
+        zs = [sample_dem_49km_su_scalar(dem_su, px, py) for px, py in corners]
+        zs.append(sample_dem_49km_su_scalar(dem_su, cx, cy))
+        z_ground_top = max(zs)
+        if z_ground_top < 0.2:
+            continue
+
+        h = max(3.5, min(65.0, float(b.get("height") or b.get("height_m") or 8.0)))
+        z_base = min(zs) - 2.5
+        z_top = z_ground_top + h
+
+        is_tall = h > 16.0 or (w * l) > 600.0
+        wall_idx = rng.randrange(n_walls)
+        roof_idx = n_walls + (rng.choice([2, 3, 5]) if is_tall else rng.choice([0, 1, 4]))
+        wu0, wv0, wu1, wv1 = swatch_uvs(wall_idx)
+        ru0, rv0, ru1, rv1 = swatch_uvs(roof_idx)
+
+        for px, py in corners:
+            verts_list.append([px - WORLD_SHIFT_E, py - WORLD_SHIFT_N, z_base])
+        for px, py in corners:
+            verts_list.append([px - WORLD_SHIFT_E, py - WORLD_SHIFT_N, z_top])
+
+        w_quad = [wu0, wv0, wu1, wv0, wu1, wv1, wu0, wv1]
+        r_quad = [ru0, rv0, ru1, rv0, ru1, rv1, ru0, rv1]
+        uvs_list.extend(w_quad)
+        uvs_list.extend(r_quad)
+        uvs_list.extend(w_quad)
+        uvs_list.extend(w_quad)
+        uvs_list.extend(w_quad)
+        uvs_list.extend(w_quad)
+        placed += 1
+
+    mesh = bpy.data.meshes.new(f"{name}_Mesh")
+    if placed > 0:
+        verts_arr = np.asarray(verts_list, dtype=np.float32)
+        offsets = (np.arange(placed, dtype=np.int32) * 8)[:, None, None]
+        faces_arr = (cube_faces[None, :, :] + offsets).reshape(-1, 4)
+        n_polys = placed * 6
+
+        mesh.vertices.add(len(verts_arr))
+        mesh.vertices.foreach_set("co", verts_arr.ravel())
+        mesh.loops.add(n_polys * 4)
+        mesh.loops.foreach_set("vertex_index", faces_arr.ravel())
+        mesh.polygons.add(n_polys)
+        mesh.polygons.foreach_set("loop_start", np.arange(n_polys, dtype=np.int32) * 4)
+        mesh.polygons.foreach_set("loop_total", np.full(n_polys, 4, dtype=np.int32))
+
+        uv_layer = mesh.uv_layers.new(name="UVMap")
+        uv_layer.data.foreach_set("uv", np.asarray(uvs_list, dtype=np.float32))
+        mesh.update()
+
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(name, mesh)
+    col.objects.link(obj)
+    return placed
+
+
+def build_mockup_cubes_49km(osm: dict, dem_su: np.ndarray) -> dict[str, int]:
+    """
+    Build OBB building mockup cubes matching the published v0.1.0 Workshop mod:
+      - Mockups_Outer_Strait (Ceuta, Tarifa, Morocco): visible by default
+      - Mockups_Core_24km (Gibraltar + 6 Spanish districts): toggleable (excluded by default to avoid
+        overlapping Buildings_Gibraltar and Buildings_Spain)
+    """
+    col_root = get_or_create_collection("Buildings_Mockup_Cubes_49km")
+    col_outer = get_or_create_collection("Mockups_Outer_Strait", col_root)
+    col_core = get_or_create_collection("Mockups_Core_24km", col_root)
+
+    pal_png = ASSETS_SRC_DIR / "skyline" / "gibraltar_palette_co.png"
+    if pal_png.is_file():
+        mat = make_sat_material(
+            "Mockup_Cubes_Palette_Mat",
+            pal_png,
+            inv_hdr_gain=P3D_HDR_GAIN,
+            inv_hdr_gamma=P3D_HDR_GAMMA,
+        )
+    else:
+        mat = make_material("Mockup_Cubes_Palette_Mat", (0.82, 0.78, 0.72, 1.0), roughness=0.85)
+
+    exclusions_world: list[tuple[float, float, float]] = []
+    if PLACEMENTS_JSON.is_file():
+        manifest = json.loads(PLACEMENTS_JSON.read_text(encoding="utf-8"))
+        for group in ("heroes", "authored"):
+            for h in manifest.get(group, []):
+                exclusions_world.append(
+                    (
+                        float(h["x"]) + WORLD_SHIFT_E,
+                        float(h["z"]) + WORLD_SHIFT_N,
+                        float(h.get("exclude_radius_m", 25.0)),
+                    )
+                )
+
+    rng = random.Random(1704)
+    counts = {"outer_strait": 0, "core_gibraltar": 0, "core_spain": 0}
+
+    if OUTER_BUILDINGS_PATH.is_file():
+        outer_bldgs = json.loads(OUTER_BUILDINGS_PATH.read_text(encoding="utf-8"))
+        if isinstance(outer_bldgs, list) and outer_bldgs:
+            counts["outer_strait"] = _build_mockup_obb_mesh(
+                "Mockups_Outer_Strait_Ceuta_Tarifa_Morocco",
+                outer_bldgs,
+                dem_su,
+                True,
+                [],
+                mat,
+                col_outer,
+                rng,
+            )
+
+    counts["core_gibraltar"] = _build_mockup_obb_mesh(
+        "Mockups_Core_Gibraltar",
+        osm.get("buildings_gibraltar", []),
+        dem_su,
+        False,
+        exclusions_world,
+        mat,
+        col_core,
+        rng,
+    )
+
+    for district, bldgs in sorted(osm.get("buildings_spain_districts", {}).items()):
+        if isinstance(bldgs, list) and bldgs:
+            counts["core_spain"] += _build_mockup_obb_mesh(
+                f"Mockups_Core_Spain_{district}",
+                bldgs,
+                dem_su,
+                False,
+                [],
+                mat,
+                col_core,
+                rng,
+            )
+
+    # Exclude Mockups_Core_24km by default so it doesn't overlap Buildings_Gibraltar / Buildings_Spain
+    core_lc = _find_layer_collection(bpy.context.view_layer.layer_collection, "Mockups_Core_24km")
+    if core_lc is not None:
+        core_lc.exclude = True
+
+    return counts
 
 
 def add_building_to_bmesh(
@@ -926,10 +1488,18 @@ def main() -> None:
 
     col_hd = get_or_create_collection("Terrain_Gibraltar_HD")
     col_outer = get_or_create_collection("Terrain_Outer_Tiles")
+    col_ring_49 = get_or_create_collection("Terrain_Strait_49km_Ring")
     col_tunnels = get_or_create_collection("Tunnels_3D")
     col_caps = get_or_create_collection("Tunnels_Arma_CutCap")
     col_water = get_or_create_collection("Water")
     col_roads = get_or_create_collection("OSM_Roads")
+
+    has_49km_dem = DEM_49KM_PATH.is_file()
+    dem_49_su = (
+        np.memmap(str(DEM_49KM_PATH), dtype="<f4", mode="r", shape=(WORLD_GRID_N, WORLD_GRID_N))
+        if has_49km_dem
+        else None
+    )
 
     print("[BLENDER] Building hollow 3D tunnels & carving Arma 3 heightmap trenches...")
     dem_carved, tunnel_stats = build_tunnels_and_carve(osm, dem_raw, extent, col_tunnels)
@@ -942,25 +1512,38 @@ def main() -> None:
     print("[BLENDER] Building outer Bay/Spain terrain tiles (zero overlap cutout)...")
     n_outer = build_outer_terrain_tiles(dem_raw, extent, hd_sub_tiles, EXPORT_DIR / "sat_tiles", col_outer)
 
+    n_ring_49 = 0
+    if dem_49_su is not None:
+        print("[BLENDER] Building outer 49.15 km Strait satellite ring (zero 24 km core overlap)...")
+        n_ring_49 = build_strait_49km_ring(dem_49_su, extent, WORLD_LAYERS_DIR, col_ring_49)
+
     print("[BLENDER] Building Water plane at Z=0...")
-    build_water(extent, col_water)
+    build_water(extent, col_water, full_49km=has_49km_dem)
 
     print("[BLENDER] Building surface-only width-accurate road ribbons...")
     road_stats = build_roads(osm, dem_raw, extent, col_roads)
+    if dem_49_su is not None:
+        road_stats["strait_outer_quads"] = build_outer_strait_roads(dem_49_su, OUTER_ROADS_PATH, col_roads)
 
     print("[BLENDER] Building per-building Gibraltar objects + all Spanish town districts...")
     bldg_stats = build_buildings(osm, dem_raw, extent)
+
+    mockup_stats: dict[str, int] = {}
+    if dem_49_su is not None:
+        print("[BLENDER] Building 49.15 km OBB building mockup cubes (outer Strait visible + core toggleable)...")
+        mockup_stats = build_mockup_cubes_49km(osm, dem_49_su)
 
     print("[BLENDER] Configuring lighting, camera, and viewport (clip_end=100000)...")
     setup_camera_lighting_viewport()
 
     BLEND_OUT.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT))
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_OUT), compress=True)
     print(f"[BLENDER] Saved -> {BLEND_OUT}")
-    print(f"[BLENDER] Done: hd_tiles={n_hd}, tunnel_caps={n_caps}, outer_tiles={n_outer}")
+    print(f"[BLENDER] Done: hd_tiles={n_hd}, tunnel_caps={n_caps}, outer_tiles={n_outer}, ring_49km_tiles={n_ring_49}")
     print(f"[BLENDER] Tunnels: {tunnel_stats}")
     print(f"[BLENDER] Roads: {road_stats}")
     print(f"[BLENDER] Buildings: {bldg_stats}")
+    print(f"[BLENDER] Mockups 49km: {mockup_stats}")
 
 
 if __name__ == "__main__":

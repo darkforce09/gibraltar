@@ -44,9 +44,12 @@ pub fn build_wrp_stage(
         (false, &manifest.skyline),
     ] {
         for item in list {
-            let ox = item.x + w.shift_easting_m;
+            let (ox, oz) = if item.world_space {
+                (item.x, item.z)
+            } else {
+                (item.x + w.shift_easting_m, item.z + w.shift_northing_m)
+            };
             let oy = item.y;
-            let oz = item.z + w.shift_northing_m;
             objects.push(WrpObjectPlacement {
                 model: item.model.clone(),
                 x: ox as f32,

@@ -17,4 +17,7 @@ pub use model::{
 };
 pub use ms_buildings::ingest_ms_buildings;
 pub use osm::{OsmDataset, load_local_osm};
-pub use overture::{DEFAULT_OVERTURE_RELEASE, OvertureBundle, ingest_overture_release};
+pub use overture::{
+    DEFAULT_OVERTURE_RELEASE, OuterBuildingRecord, OvertureBundle, fetch_outer_strait_buildings,
+    ingest_overture_release,
+};

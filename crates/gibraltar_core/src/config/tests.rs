@@ -25,4 +25,18 @@ fn discovers_repo_root_and_loads_gibraltar_toml() {
     assert!((cfg.world_49km.uv_scale() - 0.000_244_140_625).abs() < 1e-12);
     assert_eq!(cfg.world_49km.keyplaces.len(), 17);
     assert_eq!(cfg.world_49km.road_types.len(), 5);
+    assert_eq!(cfg.workshop.visibility, "unlisted");
+    assert_eq!(cfg.workshop.prefix, "gibraltar");
+    assert_eq!(cfg.blender.mockup_cell_m, 250.0);
+    assert_eq!(cfg.blender.mockup_max_per_cell, 40);
+}
+
+#[test]
+fn rejects_invalid_workshop_visibility() {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let paths = WorkspacePaths::discover_from(&manifest_dir);
+    let mut cfg = ProjectConfig::load_from_path(&paths.project_config_path)
+        .expect("gibraltar.toml should parse");
+    cfg.workshop.visibility = "invalid_mode".to_owned();
+    assert!(cfg.validate().is_err());
 }

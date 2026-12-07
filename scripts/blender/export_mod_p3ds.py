@@ -40,6 +40,8 @@ PROJECT_ROOT = _CFG["workspace_root"]
 BUILD_ROOT = _CFG["build_dir"]
 ASSETS_SRC = _CFG["assets_src_dir"]
 DEM_PATH = _CFG["dem_npy"]
+DEM_49KM_PATH = _CFG["dem_49km_raw_su"]
+OUTER_BUILDINGS_PATH = _CFG["outer_buildings_cache_json"]
 OSM_PATH = _CFG["osm_24km_json"]
 WORLD_DB_PATH = _CFG["world_db_path"]
 FACADES_DIR = _CFG["facades_dir"]
@@ -50,11 +52,19 @@ A3OB_MODULE = _CFG["a3ob_module"]
 EXTENT_M = float(_CFG["core_extent_m"])
 CELL_SIZE_M = float(_CFG["core_cell_size_m"])
 GRID_N = int(_CFG["core_grid_size"])
+WORLD_SHIFT_E = float(_CFG["world_shift_easting_m"])
+WORLD_SHIFT_N = float(_CFG["world_shift_northing_m"])
+WORLD_GRID_N = int(_CFG["world_grid_size"])
+WORLD_CELL_M = float(_CFG["world_cell_size_m"])
+WORLD_EXTENT_M = WORLD_GRID_N * WORLD_CELL_M
 P3D_HDR_GAIN = float(_CFG["p3d_hdr_gain"])
 P3D_HDR_GAMMA = float(_CFG["p3d_hdr_gamma"])
 P3D_HDR_MAX_F = float(_CFG["p3d_hdr_max_v"]) / 255.0
 CLIFF_LOD_TARGETS = [int(v) for v in _CFG["cliff_lod_targets"]]
 SKYLINE_CELL_M = float(_CFG["skyline_cell_m"])
+SKYLINE_MAX_PER_CELL = int(_CFG["skyline_max_per_cell"])
+MOCKUP_CELL_M = float(_CFG["mockup_cell_m"])
+MOCKUP_MAX_PER_CELL = int(_CFG["mockup_max_per_cell"])
 
 
 def ensure_a3ob() -> None:
@@ -701,18 +711,120 @@ def export_cliffs() -> list[dict[str, Any]]:
     return placements
 
 
+def sample_dem_49km_su(dem_su: np.ndarray, wx: float, wy: float) -> float:
+    """Bilinear lookup on the south-up 16384x16384 f32 49.15 km DEM."""
+    col = wx / WORLD_CELL_M
+    row = wy / WORLD_CELL_M
+    c0 = max(0, min(WORLD_GRID_N - 2, int(math.floor(col))))
+    r0 = max(0, min(WORLD_GRID_N - 2, int(math.floor(row))))
+    fx = max(0.0, min(1.0, col - c0))
+    fy = max(0.0, min(1.0, row - r0))
+    z00 = float(dem_su[r0, c0])
+    z10 = float(dem_su[r0, c0 + 1])
+    z01 = float(dem_su[r0 + 1, c0])
+    z11 = float(dem_su[r0 + 1, c0 + 1])
+    return (
+        z00 * (1.0 - fx) * (1.0 - fy)
+        + z10 * fx * (1.0 - fy)
+        + z01 * (1.0 - fx) * fy
+        + z11 * fx * fy
+    )
+
+
+def _convex_hull_2d(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Andrew's monotone chain 2D convex hull."""
+    uniq = sorted(set(pts))
+    if len(uniq) <= 2:
+        return uniq
+
+    def cross(o: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[float, float]] = []
+    for p in uniq:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0.0:
+            lower.pop()
+        lower.append(p)
+    upper: list[tuple[float, float]] = []
+    for p in reversed(uniq):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0.0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def compute_min_obb_2d(
+    pts: list[tuple[float, float]],
+) -> tuple[float, float, float, float, float] | None:
+    """Return `(cx, cy, width, length, yaw_rad)` for the minimum-area oriented bounding box."""
+    hull = _convex_hull_2d(pts)
+    n = len(hull)
+    if n < 3:
+        return None
+    best_area = float("inf")
+    best: tuple[float, float, float, float, float] | None = None
+    for i in range(n):
+        x0, y0 = hull[i]
+        x1, y1 = hull[(i + 1) % n]
+        dx, dy = x1 - x0, y1 - y0
+        elen = math.hypot(dx, dy)
+        if elen < 1e-6:
+            continue
+        ux, uy = dx / elen, dy / elen
+        vx, vy = -uy, ux
+        min_u = min_v = float("inf")
+        max_u = max_v = float("-inf")
+        for px, py in hull:
+            pu = px * ux + py * uy
+            pv = px * vx + py * vy
+            if pu < min_u:
+                min_u = pu
+            if pu > max_u:
+                max_u = pu
+            if pv < min_v:
+                min_v = pv
+            if pv > max_v:
+                max_v = pv
+        w = max_u - min_u
+        l = max_v - min_v
+        area = w * l
+        if area < best_area:
+            best_area = area
+            cu = 0.5 * (min_u + max_u)
+            cv = 0.5 * (min_v + max_v)
+            cx = cu * ux + cv * vx
+            cy = cu * uy + cv * vy
+            yaw = math.atan2(uy, ux)
+            best = (cx, cy, w, l, yaw)
+    return best
+
+
 def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
-    Export ~2,435 Gibraltar OSM skyline buildings in compact 200m cells (max 25 buildings/cell)
-    with LOD 1 (pitched/flat roofs), LOD 6 (flat distant massing), darkened Mediterranean palette,
-    Geometry, Fire Geometry, and walkable Roadway roofs.
+    Export OBB mockup cubes for ALL buildings across the full 49.15 km Strait of Gibraltar:
+      - Gibraltar peninsula (~2,464 buildings, 200 m / <=25-building cells)
+      - 24.58 km Spanish Bay districts (~19,678 buildings, 250 m / <=40-building cells)
+      - Outer 49.15 km Strait towns from Overture Maps (Ceuta, Tarifa, Tangier Med, Fnideq, etc.)
+    Each cell P3D uses exact 49.15 km DEM elevations, oriented mockup cubes (12 tris/building),
+    darkened Mediterranean stucco/roof palette, Geometry, Fire Geometry, and walkable Roadway roofs.
     """
-    print("[P3D] Building compact 200m multi-LOD Gibraltar OSM skyline P3Ds...")
+    print("[P3D] Building full 49.15 km OBB mockup cube cell P3Ds...")
     osm = json.loads(OSM_PATH.read_text())
-    dem = np.load(str(DEM_PATH), mmap_mode="r")
 
-    raw_bldgs = osm.get("buildings_gibraltar", [])
-    print(f"  Loaded {len(raw_bldgs)} Gibraltar OSM buildings")
+    use_49km_dem = DEM_49KM_PATH.is_file()
+    if use_49km_dem:
+        dem_49 = np.memmap(str(DEM_49KM_PATH), dtype="<f4", mode="r", shape=(WORLD_GRID_N, WORLD_GRID_N))
+        dem_24 = None
+        print(f"  Sampling exact 49.15 km DEM: {DEM_49KM_PATH}")
+    else:
+        dem_49 = None
+        dem_24 = np.load(str(DEM_PATH), mmap_mode="r")
+        print(f"  [WARN] 49.15 km DEM missing; falling back to 24.58 km DEM: {DEM_PATH}")
+
+    def sample_world_z(wx: float, wy: float) -> float:
+        if dem_49 is not None:
+            return sample_dem_49km_su(dem_49, wx, wy)
+        return sample_dem(dem_24, wx - WORLD_SHIFT_E, wy - WORLD_SHIFT_N)
 
     out_dir = ASSETS_SRC / "skyline"
     if out_dir.exists():
@@ -746,181 +858,191 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
     build_palette_png(full_palette, pal_png, grid=8, cell_px=32, darken=True)
     arma_tex = "gibraltar_assets\\skyline\\gibraltar_palette_co.paa"
 
-    # Compact 200m cells -> smooth Arma 3 streaming!
-    CELL_M = SKYLINE_CELL_M
-    buckets: dict[tuple[int, int], list[dict[str, Any]]] = {}
-    skipped = 0
+    # Hero exclusion circles in 49.15 km world space
+    hero_exclusions_world = [
+        (float(h["x"]) + WORLD_SHIFT_E, float(h["z"]) + WORLD_SHIFT_N, float(h.get("exclude_radius_m", 25.0)))
+        for h in exclude_heroes
+    ]
 
-    for b in raw_bldgs:
-        ring = b.get("footprint") or b.get("ring") or b.get("pts") or b.get("coords")
-        if not ring or len(ring) < 3:
-            continue
-        xs = [float(p[0]) for p in ring]
-        ys = [float(p[1]) for p in ring]
-        cx = sum(xs) / len(xs)
-        cy = sum(ys) / len(ys)
+    # Collect normalized OBB building records grouped into compact cells:
+    # cell_key = (zone_tag, gx, gy) -> list of (cx, cy, w, l, yaw, h)
+    buckets: dict[tuple[str, int, int], list[tuple[float, float, float, float, float, float]]] = {}
+    skipped_hero = 0
+    skipped_small = 0
+    counts_by_zone = {"gib": 0, "spain": 0, "outer": 0}
 
-        hit = False
-        for h in exclude_heroes:
-            r = float(h.get("exclude_radius_m", 25.0))
-            if (cx - h["x"]) ** 2 + (cy - h["z"]) ** 2 < r * r:
-                hit = True
-                break
-        if hit:
-            skipped += 1
-            continue
+    def ingest_building_list(
+        records: list[dict[str, Any]],
+        zone_tag: str,
+        shift_x: float,
+        shift_y: float,
+        cell_m: float,
+        check_heroes: bool,
+    ) -> None:
+        nonlocal skipped_hero, skipped_small
+        for b in records:
+            ring = b.get("footprint") or b.get("ring") or b.get("pts") or b.get("coords")
+            if not ring or len(ring) < 3:
+                continue
+            pts = [(float(p[0]) + shift_x, float(p[1]) + shift_y) for p in ring]
+            if len(pts) >= 2 and abs(pts[0][0] - pts[-1][0]) < 1e-4 and abs(pts[0][1] - pts[-1][1]) < 1e-4:
+                pts = pts[:-1]
+            if len(pts) < 3:
+                continue
+            obb = compute_min_obb_2d(pts)
+            if obb is None:
+                continue
+            cx, cy, w, l, yaw = obb
+            if w < 1.8 or l < 1.8 or (w * l) < 5.0:
+                skipped_small += 1
+                continue
+            if not (40.0 <= cx <= WORLD_EXTENT_M - 40.0 and 40.0 <= cy <= WORLD_EXTENT_M - 40.0):
+                continue
+            if check_heroes:
+                if any((cx - hx) ** 2 + (cy - hy) ** 2 < hr * hr for hx, hy, hr in hero_exclusions_world):
+                    skipped_hero += 1
+                    continue
+            h = float(b.get("height") or b.get("height_m") or 8.0)
+            h = max(3.5, min(65.0, h))
+            cell = (zone_tag, int(cx // cell_m), int(cy // cell_m))
+            buckets.setdefault(cell, []).append((cx, cy, w, l, yaw, h))
+            counts_by_zone[zone_tag] += 1
 
-        if max(xs) - min(xs) < 1.5 or max(ys) - min(ys) < 1.5:
-            continue
+    # 1. Gibraltar peninsula buildings (200 m cells)
+    ingest_building_list(
+        osm.get("buildings_gibraltar", []),
+        "gib",
+        WORLD_SHIFT_E,
+        WORLD_SHIFT_N,
+        SKYLINE_CELL_M,
+        check_heroes=True,
+    )
 
-        cell = (int(cx // CELL_M), int(cy // CELL_M))
-        buckets.setdefault(cell, []).append(b)
+    # 2. 24.58 km Spanish Bay districts (250 m cells)
+    spain_districts = osm.get("buildings_spain_districts", {})
+    if isinstance(spain_districts, dict):
+        for district_bldgs in spain_districts.values():
+            if isinstance(district_bldgs, list):
+                ingest_building_list(
+                    district_bldgs,
+                    "spain",
+                    WORLD_SHIFT_E,
+                    WORLD_SHIFT_N,
+                    MOCKUP_CELL_M,
+                    check_heroes=False,
+                )
 
-    print(f"  Grouped into {len(buckets)} compact 200m cells (skipped {skipped} overlapping hero footprints)")
+    # 3. Outer 49.15 km Strait buildings from Overture Maps (250 m cells, already in world space)
+    if OUTER_BUILDINGS_PATH.is_file():
+        outer_bldgs = json.loads(OUTER_BUILDINGS_PATH.read_text())
+        if isinstance(outer_bldgs, list):
+            ingest_building_list(
+                outer_bldgs,
+                "outer",
+                0.0,
+                0.0,
+                MOCKUP_CELL_M,
+                check_heroes=False,
+            )
+    else:
+        print(f"  [WARN] Outer Strait buildings cache not found at {OUTER_BUILDINGS_PATH}; run `gibraltar mod outer-buildings`")
+
+    print(
+        f"  Queued buildings: gib={counts_by_zone['gib']}, spain={counts_by_zone['spain']}, "
+        f"outer={counts_by_zone['outer']} (skipped_hero={skipped_hero}, skipped_small={skipped_small}) "
+        f"across {len(buckets)} cells"
+    )
 
     placements: list[dict[str, Any]] = []
     rng = random.Random(1704)
     total_exported = 0
+    grid_n = 8
 
-    for (gx, gy), b_list in sorted(buckets.items()):
-        CHUNK_MAX = 25
-        for sub_idx in range(0, len(b_list), CHUNK_MAX):
-            chunk = b_list[sub_idx : sub_idx + CHUNK_MAX]
-            sub_id = f"c{gx}_{gy}_p{sub_idx // CHUNK_MAX}"
+    def swatch_uvs(pidx: int) -> list[tuple[float, float]]:
+        r_i = pidx // grid_n
+        c_i = pidx % grid_n
+        u0 = (c_i + 0.15) / grid_n
+        u1 = (c_i + 0.85) / grid_n
+        v1 = 1.0 - (r_i + 0.15) / grid_n
+        v0 = 1.0 - (r_i + 0.85) / grid_n
+        return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
-            all_xs = [
-                float(p[0])
-                for b in chunk
-                for p in (b.get("footprint") or b.get("ring") or b.get("pts") or b.get("coords"))
-            ]
-            all_ys = [
-                float(p[1])
-                for b in chunk
-                for p in (b.get("footprint") or b.get("ring") or b.get("pts") or b.get("coords"))
-            ]
-            ox = 0.5 * (min(all_xs) + max(all_xs))
-            oy = 0.5 * (min(all_ys) + max(all_ys))
+    for cell_idx, ((zone_tag, gx, gy), b_list) in enumerate(sorted(buckets.items())):
+        chunk_max = SKYLINE_MAX_PER_CELL if zone_tag == "gib" else MOCKUP_MAX_PER_CELL
+        for sub_idx in range(0, len(b_list), chunk_max):
+            chunk = b_list[sub_idx : sub_idx + chunk_max]
+            sub_id = f"{zone_tag}_{gx}_{gy}_p{sub_idx // chunk_max}"
+
+            ox = sum(b[0] for b in chunk) / len(chunk)
+            oy = sum(b[1] for b in chunk) / len(chunk)
 
             reset_scene()
             bm_vis = bmesh.new()
             uv_vis = bm_vis.loops.layers.uv.new("UVMap")
-            bm_lod6 = bmesh.new()
-            uv_lod6 = bm_lod6.loops.layers.uv.new("UVMap")
             bm_geo = bmesh.new()
             bm_road = bmesh.new()
-
             geo_comp_ranges: list[tuple[int, int]] = []
-            grid_n = 8
 
-            def swatch_uvs(pidx: int) -> list[tuple[float, float]]:
-                r_i = pidx // grid_n
-                c_i = pidx % grid_n
-                u0 = (c_i + 0.15) / grid_n
-                u1 = (c_i + 0.85) / grid_n
-                v1 = 1.0 - (r_i + 0.15) / grid_n
-                v0 = 1.0 - (r_i + 0.85) / grid_n
-                return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
-
-            for b in chunk:
-                ring = b.get("footprint") or b.get("ring") or b.get("pts") or b.get("coords")
-                pts = [(float(p[0]), float(p[1])) for p in ring]
-                if len(pts) >= 2 and abs(pts[0][0] - pts[-1][0]) < 1e-4 and abs(pts[0][1] - pts[-1][1]) < 1e-4:
-                    pts = pts[:-1]
-                if len(pts) < 3:
-                    continue
-
-                area2 = sum(
-                    pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
-                    for i in range(len(pts))
-                )
-                if abs(area2) < 2.0:
-                    continue
-                if area2 < 0:
-                    pts.reverse()
-
-                zs = [sample_dem(dem, px, py) for px, py in pts]
-                z_base = min(zs) - 2.5
+            for cx, cy, w, l, yaw, h in chunk:
+                hw = 0.5 * w
+                hl = 0.5 * l
+                ca = math.cos(yaw)
+                sa = math.sin(yaw)
+                corners = [
+                    (cx + sx * hw * ca - sy * hl * sa, cy + sx * hw * sa + sy * hl * ca)
+                    for sx, sy in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))
+                ]
+                zs = [sample_world_z(px, py) for px, py in corners]
+                zs.append(sample_world_z(cx, cy))
                 z_ground_top = max(zs)
-                h = float(b.get("height") or b.get("height_m") or 9.0)
-                h = max(3.5, min(65.0, h))
-                z_eave = z_ground_top + h
+                if z_ground_top < 0.2:
+                    continue
+                z_base = min(zs) - 2.5
+                z_top = z_ground_top + h
+                box_h = max(1.0, z_top - z_base)
 
-                is_tall = h > 16.0 or abs(area2) * 0.5 > 600.0
+                is_tall = h > 16.0 or (w * l) > 600.0
                 wall_idx = rng.randrange(len(wall_palette))
                 roof_idx = len(wall_palette) + (rng.choice([2, 3, 5]) if is_tall else rng.choice([0, 1, 4]))
                 w_uv = swatch_uvs(wall_idx)
                 r_uv = swatch_uvs(roof_idx)
 
-                n = len(pts)
-                bot_v = [bm_vis.verts.new((px - ox, py - oy, z_base)) for px, py in pts]
-                top_v = [bm_vis.verts.new((px - ox, py - oy, z_eave)) for px, py in pts]
-
-                for i in range(n):
-                    j = (i + 1) % n
-                    try:
-                        f = bm_vis.faces.new((bot_v[i], bot_v[j], top_v[j], top_v[i]))
-                        for k, lp in enumerate(f.loops):
-                            lp[uv_vis].uv = w_uv[k % 4]
-                    except ValueError:
-                        pass
-
-                if not is_tall and n <= 12:
-                    rcx = sum(px - ox for px, _ in pts) / n
-                    rcy = sum(py - oy for _, py in pts) / n
-                    ridge_h = min(3.2, max(1.0, math.sqrt(abs(area2) * 0.5) * 0.14))
-                    apex = bm_vis.verts.new((rcx, rcy, z_eave + ridge_h))
-                    for i in range(n):
-                        j = (i + 1) % n
-                        try:
-                            f = bm_vis.faces.new((top_v[i], top_v[j], apex))
-                            for k, lp in enumerate(f.loops):
-                                lp[uv_vis].uv = r_uv[k % 3]
-                        except ValueError:
-                            pass
-                else:
-                    try:
-                        f = bm_vis.faces.new(top_v)
-                        for k, lp in enumerate(f.loops):
-                            lp[uv_vis].uv = r_uv[k % 4]
-                        rv = [bm_road.verts.new((px - ox, py - oy, z_eave)) for px, py in pts]
-                        bm_road.faces.new(rv)
-                    except ValueError:
-                        pass
-
-                # Simple AABB box for BOTH Geometry LOD and ultra-lightweight distant LOD 6!
-                bx0 = min(px - ox for px, _ in pts)
-                bx1 = max(px - ox for px, _ in pts)
-                by0 = min(py - oy for _, py in pts)
-                by1 = max(py - oy for _, py in pts)
-                box_m = Matrix.Translation(((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (z_base + z_eave) * 0.5)) @ Matrix.Diagonal(
-                    (max(0.5, bx1 - bx0), max(0.5, by1 - by0), max(1.0, z_eave - z_base), 1.0)
+                box_m = (
+                    Matrix.Translation((cx - ox, cy - oy, 0.5 * (z_base + z_top)))
+                    @ Matrix.Rotation(yaw, 4, "Z")
+                    @ Matrix.Diagonal((w, l, box_h, 1.0))
                 )
 
-                # Distant LOD 6 simple colored box (12 tris total per building!)
-                l6_ret = bmesh.ops.create_cube(bm_lod6, size=1.0, matrix=box_m)
-                l6_verts_set = set(l6_ret["verts"])
-                for f in bm_lod6.faces:
-                    if all(v in l6_verts_set for v in f.verts):
+                # LOD 1 textured mockup cube (6 quads / 12 tris)
+                vis_ret = bmesh.ops.create_cube(bm_vis, size=1.0, matrix=box_m)
+                vis_verts_set = set(vis_ret["verts"])
+                for f in bm_vis.faces:
+                    if all(v in vis_verts_set for v in f.verts):
                         f.normal_update()
                         uv_pick = r_uv if f.normal.z > 0.5 else w_uv
                         for k, lp in enumerate(f.loops):
-                            lp[uv_lod6].uv = uv_pick[k % 4]
+                            lp[uv_vis].uv = uv_pick[k % 4]
 
-                # Geometry LOD convex box
+                # Geometry LOD convex cube component
                 v_start = len(bm_geo.verts)
                 bmesh.ops.create_cube(bm_geo, size=1.0, matrix=box_m)
                 v_end = len(bm_geo.verts)
                 geo_comp_ranges.append((v_start, v_end))
+
+                # Walkable roof Roadway quad
+                rv = [bm_road.verts.new((px - ox, py - oy, z_top)) for px, py in corners]
+                try:
+                    bm_road.faces.new(rv)
+                except ValueError:
+                    pass
                 total_exported += 1
 
             if len(bm_vis.faces) == 0:
                 bm_vis.free()
-                bm_lod6.free()
                 bm_geo.free()
                 bm_road.free()
                 continue
 
-            bmesh.ops.triangulate(bm_vis, faces=[f for f in bm_vis.faces if len(f.verts) > 4])
             vis_mesh = bpy.data.meshes.new(f"Vis_{sub_id}")
             bm_vis.to_mesh(vis_mesh)
             bm_vis.free()
@@ -930,16 +1052,6 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
             vis_mesh.materials.append(a3_mat)
             set_a3ob_lod(vis_obj, "0", resolution=1)
             export_objs = [vis_obj]
-
-            # Distant LOD 6
-            lod6_mesh = bpy.data.meshes.new(f"LOD6_{sub_id}")
-            bm_lod6.to_mesh(lod6_mesh)
-            bm_lod6.free()
-            lod6_obj = bpy.data.objects.new(f"LOD6_{sub_id}", lod6_mesh)
-            bpy.context.scene.collection.objects.link(lod6_obj)
-            lod6_mesh.materials.append(a3_mat)
-            set_a3ob_lod(lod6_obj, "0", resolution=6)
-            export_objs.append(lod6_obj)
 
             # Geometry LOD
             geo_mesh = bpy.data.meshes.new(f"Geo_{sub_id}")
@@ -973,7 +1085,6 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
 
             # Roadway LOD
             if len(bm_road.faces) > 0:
-                bmesh.ops.triangulate(bm_road, faces=[f for f in bm_road.faces if len(f.verts) > 4])
                 road_mesh = bpy.data.meshes.new(f"Road_{sub_id}")
                 bm_road.to_mesh(road_mesh)
                 road_obj = bpy.data.objects.new(f"Road_{sub_id}", road_mesh)
@@ -987,7 +1098,7 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
 
             placements.append(
                 {
-                    "kind": "skyline_cell",
+                    "kind": "skyline_mockup_cell",
                     "name": sub_id,
                     "stem": f"sky_{sub_id}",
                     "model": f"gibraltar_assets\\skyline\\sky_{sub_id}.p3d",
@@ -996,10 +1107,20 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
                     "z": oy,
                     "yaw_deg": 0.0,
                     "scale": 1.0,
+                    "world_space": True,
                 }
             )
 
-    print(f"  [OK] Exported {total_exported} Gibraltar skyline buildings across {len(placements)} 200m multi-LOD cell P3Ds")
+        if (cell_idx + 1) % 200 == 0 or cell_idx == len(buckets) - 1:
+            print(
+                f"  [MOCKUPS {cell_idx + 1}/{len(buckets)} cells] "
+                f"exported {total_exported} building cubes across {len(placements)} P3Ds"
+            )
+
+    print(
+        f"  [OK] Exported {total_exported} full-map OBB building mockup cubes "
+        f"across {len(placements)} cell P3Ds"
+    )
     return placements
 
 

@@ -31,14 +31,28 @@ CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- scene decomp
 CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- scene report
 ```
 
-## Phase 4 — Export P3Ds & Build `@gibraltar` (49.15 km)
+## Phase 4 — Export P3Ds, Build `@gibraltar` (49.15 km) & Unlisted Workshop Publish
 
 ```bash
-# 1. Export custom MLOD P3Ds + build/placements_custom.json via Blender + A3OB
+# 1. Cache outer 49.15 km Strait buildings (Ceuta, Tarifa, Morocco) from Overture Maps
+CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- mod outer-buildings
+
+# 2. Export custom MLOD P3Ds + full-map OBB building mockup cubes via Blender + A3OB
 CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- blender export-p3ds
 
-# 2. Build full 49.15 km mod (or run individual stages: dem-49km, layers, roads, configs, wrp, pack)
+# 3. Build full 49.15 km mod (or run individual stages: dem-49km, layers, roads, configs, wrp, pack)
 CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- mod build --link-arma3
+
+# 4. Stage HEMTT workshop project, sign PBOs, and dry-run unlisted Steam Workshop publish
+CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- mod publish-prep
+
+# 5. Publish unlisted to Steam Workshop (requires running logged-in Steam client)
+CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- mod publish
+
+# 6. Rebuild full-fidelity 49.15 km Blender scene (`blend/gibraltar_24km.blend`)
+CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- blender import-world
+CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- blender import-tiles --background --blend-file blend/gibraltar_24km.blend
+CARGO_BUILD_JOBS=4 cargo run --locked --release -p gibraltar_cli -- blender preview-phase3 --background --blend-file blend/gibraltar_24km.blend
 ```
 
 ## Synthetic WRP Binarization Benchmark

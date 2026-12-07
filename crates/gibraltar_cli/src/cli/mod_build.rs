@@ -5,7 +5,8 @@ use clap::Subcommand;
 use gibraltar_arma::configs::CustomPlacementsManifest;
 use gibraltar_pipeline::{
     BenchWrpConfig, binarize_and_pack_stage, build_configs_stage, build_dem_49km_stage,
-    build_full_mod, build_layers_stage, build_roads_stage, build_wrp_stage, run_bench_wrp,
+    build_full_mod, build_layers_stage, build_outer_buildings_stage, build_roads_stage,
+    build_wrp_stage, run_bench_wrp, run_hemtt_publish,
 };
 
 use crate::cli::CliContext;
@@ -55,6 +56,28 @@ pub(crate) enum ModCommand {
         /// Symlink the built `@gibraltar` mod into `GIBRALTAR_ARMA3_DIR` from `.env`.
         #[arg(long, default_value_t = false)]
         link_arma3: bool,
+    },
+
+    /// Fetch and cache outer 49.15 km Strait buildings (Ceuta, Tarifa, Morocco) from Overture Maps.
+    #[command(name = "outer-buildings")]
+    OuterBuildings {
+        #[arg(long, default_value_t = false)]
+        force: bool,
+    },
+
+    /// Stage `build/hemtt_workshop/` from binarized addons and validate via `hemtt publish --dry-run`.
+    #[command(name = "publish-prep")]
+    PublishPrep,
+
+    /// Stage `build/hemtt_workshop/` and publish the mod to Steam Workshop via `hemtt publish`.
+    Publish {
+        /// Preview the Workshop payload and sign PBOs without connecting to Steam or uploading.
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+
+        /// Skip interactive confirmation prompt in `hemtt publish`.
+        #[arg(short = 'y', long, default_value_t = false)]
+        yes: bool,
     },
 
     /// Run synthetic 8192x8192 WRP binarization benchmarks (`rubin` vs optional Wine `binarize_x64.exe`).
@@ -138,6 +161,43 @@ pub(crate) fn handle(ctx: CliContext, action: ModCommand) -> Result<(), String> 
             println!("  assets : {}", assets_pbo.display());
             println!("  world  : {}", world_pbo.display());
             println!("  wrp    : {}", world_wrp.display());
+            Ok(())
+        }
+        ModCommand::OuterBuildings { force } => {
+            let count = build_outer_buildings_stage(&ctx.paths, &ctx.project_cfg, force)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "Cached {count} outer 49.15 km Strait buildings at {}",
+                ctx.paths.outer_buildings_cache_json.display()
+            );
+            Ok(())
+        }
+        ModCommand::PublishPrep => {
+            let summary = run_hemtt_publish(&ctx.paths, &ctx.project_cfg, &ctx.env, true, false)
+                .map_err(|e| e.to_string())?;
+            println!("=== HEMTT Steam Workshop Dry-Run Complete ===");
+            println!("Staging dir : {}", summary.staging_dir.display());
+            println!("Preview     : {}", summary.preview_path.display());
+            println!("Visibility  : {}", summary.visibility);
+            println!("Version     : {}", summary.version);
+            Ok(())
+        }
+        ModCommand::Publish { dry_run, yes } => {
+            let summary = run_hemtt_publish(&ctx.paths, &ctx.project_cfg, &ctx.env, dry_run, yes)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "=== HEMTT Steam Workshop {} Complete ===",
+                if dry_run { "Dry-Run" } else { "Publish" }
+            );
+            println!("Staging dir : {}", summary.staging_dir.display());
+            println!("Visibility  : {}", summary.visibility);
+            println!("Version     : {}", summary.version);
+            if summary.meta_synced {
+                println!(
+                    "Meta synced : {}",
+                    ctx.paths.workshop_dir.join("meta.cpp").display()
+                );
+            }
             Ok(())
         }
         ModCommand::BenchWrp {

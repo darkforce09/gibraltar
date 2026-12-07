@@ -6,6 +6,7 @@ mod bench_wrp;
 mod dem_49km;
 mod layers;
 mod placement;
+mod publish;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,9 +18,10 @@ use gibraltar_arma::roads::{RoadPolyline, rdp_simplify, write_roads_shapefile_se
 use gibraltar_arma::toolchain::ToolchainRunner;
 use gibraltar_arma::wrp::cap_oprw_peaks;
 use gibraltar_core::config::{EnvConfig, ProjectConfig, WorkspacePaths};
+use gibraltar_core::coords::CoordinateFrame;
 use gibraltar_core::ecs::EntityScope;
 use gibraltar_ingest::osm::fetch_overpass_outer_roads;
-use gibraltar_ingest::{Wgs84Bbox, load_local_osm};
+use gibraltar_ingest::{Wgs84Bbox, fetch_outer_strait_buildings, load_local_osm};
 use tracing::info;
 
 use crate::error::{PipelineError, PipelineResult};
@@ -28,6 +30,7 @@ pub use bench_wrp::{BenchWrpConfig, BenchWrpReport, run_bench_wrp};
 pub use dem_49km::{Dem49KmOutput, build_dem_49km_stage};
 pub use layers::build_layers_stage;
 pub use placement::build_wrp_stage;
+pub use publish::{HemttPublishSummary, prepare_hemtt_workshop_stage, run_hemtt_publish};
 
 /// Summary returned by [`build_full_mod`].
 #[derive(Debug, Clone)]
@@ -71,6 +74,55 @@ pub fn build_full_mod(
         asset_classes,
         wrp_objects,
     })
+}
+
+/// Fetches and caches outer 49.15 km Strait of Gibraltar buildings (Ceuta, Tarifa, Morocco)
+/// from Overture Maps GeoParquet into `data/source/strait_outer_buildings.json`.
+pub fn build_outer_buildings_stage(
+    paths: &WorkspacePaths,
+    project_cfg: &ProjectConfig,
+    force: bool,
+) -> PipelineResult<usize> {
+    let w = &project_cfg.world_49km;
+    let cf = &project_cfg.coordinate_frame;
+    let extent_m = w.extent_m();
+    let world_frame = CoordinateFrame {
+        crs: cf.crs.clone(),
+        grid_size: w.grid_size as u32,
+        cell_size_m: w.cell_size_m,
+        extent_m,
+        sub_n: 1,
+        sub_m: extent_m,
+        origin_easting_m: w.origin_easting_m(cf),
+        origin_northing_m: w.origin_northing_m(cf),
+        hd_sub_tiles: Vec::new(),
+        z_calibration_m: 0.0,
+        x_calibration_m: 0.0,
+        y_calibration_m: 0.0,
+    };
+    let bbox = Wgs84Bbox {
+        south: w.overpass_bbox_wgs84[0],
+        west: w.overpass_bbox_wgs84[1],
+        north: w.overpass_bbox_wgs84[2],
+        east: w.overpass_bbox_wgs84[3],
+    };
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|source| PipelineError::RuntimeBuild { source })?;
+    let records = rt.block_on(fetch_outer_strait_buildings(
+        &paths.outer_buildings_cache_json,
+        &paths.overture_cache_dir,
+        &project_cfg.sources.overture_release,
+        &world_frame,
+        extent_m,
+        w.shift_easting_m,
+        w.shift_northing_m,
+        cf.core_extent_m(),
+        bbox,
+        force,
+    ))?;
+    Ok(records.len())
 }
 
 /// Compiles core 24 km OSM roads (shifted into 49 km local space) + Overpass outer-Strait
@@ -247,6 +299,14 @@ pub fn binarize_and_pack_stage(
         })?;
         info!("binarizing custom MLOD P3Ds via rubin");
         tools.binarize_p3ds(&src_root, &assets_src, &assets_bin)?;
+        let asset_pngs = collect_files_with_ext(&assets_src, "png")?;
+        if !asset_pngs.is_empty() {
+            info!(
+                count = asset_pngs.len(),
+                "converting asset PNG textures to PAA via hemtt"
+            );
+            tools.convert_pngs_to_paa_parallel(&asset_pngs)?;
+        }
         copy_matching_files(&assets_src, &assets_bin, &["paa"])?;
         tools.generate_tex_headers(&assets_bin)?;
         tools.rapify_file(
@@ -399,4 +459,11 @@ fn collect_file_pairs(
     }
     pairs.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(pairs)
+}
+
+fn collect_files_with_ext(src: &Path, ext: &str) -> PipelineResult<Vec<PathBuf>> {
+    Ok(collect_file_pairs(src, src, ext)?
+        .into_iter()
+        .map(|(p, _)| p)
+        .collect())
 }

@@ -14,8 +14,8 @@
 | `gibraltar_cli` | `app` | [`/crates/gibraltar_cli`](/crates/gibraltar_cli/README.md) | 10 |
 | `gibraltar_core` | `foundation` | [`/crates/gibraltar_core`](/crates/gibraltar_core/README.md) | 13 |
 | `gibraltar_db` | `storage` | [`/crates/gibraltar_db`](/crates/gibraltar_db/README.md) | 15 |
-| `gibraltar_ingest` | `io` | [`/crates/gibraltar_ingest`](/crates/gibraltar_ingest/README.md) | 18 |
-| `gibraltar_pipeline` | `pipeline` | [`/crates/gibraltar_pipeline`](/crates/gibraltar_pipeline/README.md) | 30 |
+| `gibraltar_ingest` | `io` | [`/crates/gibraltar_ingest`](/crates/gibraltar_ingest/README.md) | 19 |
+| `gibraltar_pipeline` | `pipeline` | [`/crates/gibraltar_pipeline`](/crates/gibraltar_pipeline/README.md) | 31 |
 | `gibraltar_spatial` | `domain` | [`/crates/gibraltar_spatial`](/crates/gibraltar_spatial/README.md) | 50 |
 | `xtask` | `repo-tool` | [`/tools/xtask`](/tools/xtask/README.md) | 23 |
 
@@ -134,6 +134,7 @@ Pure-Rust geospatial ingestion for Overture Maps (GeoParquet via STAC), Microsof
 | [`/crates/gibraltar_ingest/src/osm/tests.rs`](/crates/gibraltar_ingest/src/osm/tests.rs) | Unit tests for OSM tag height/width parsing and Spain district classification. |
 | [`/crates/gibraltar_ingest/src/overture/http_reader.rs`](/crates/gibraltar_ingest/src/overture/http_reader.rs) | Asynchronous HTTP Range `AsyncFileReader` for cloud-native Overture Maps GeoParquet files. |
 | [`/crates/gibraltar_ingest/src/overture/mod.rs`](/crates/gibraltar_ingest/src/overture/mod.rs) | Overture Maps STAC collection discovery and local disk-cached release ingestion. |
+| [`/crates/gibraltar_ingest/src/overture/outer_buildings.rs`](/crates/gibraltar_ingest/src/overture/outer_buildings.rs) | Outer 49.15 km Strait of Gibraltar building footprint fetcher backed by Overture Maps GeoParquet (anonymous HTTPS Range reads, cached to `data/source/strait_outer_buildings.json`). |
 | [`/crates/gibraltar_ingest/src/overture/parquet_reader.rs`](/crates/gibraltar_ingest/src/overture/parquet_reader.rs) | Bounding-box pruned GeoParquet row-group reader and Arrow record extractor for Overture Maps. |
 | [`/crates/gibraltar_ingest/src/overture/stac.rs`](/crates/gibraltar_ingest/src/overture/stac.rs) | Overture Maps STAC catalog index fetcher and local JSON cache. |
 | [`/crates/gibraltar_ingest/src/overture/wkb_decode.rs`](/crates/gibraltar_ingest/src/overture/wkb_decode.rs) | OGC WKB (`EPSG:4326`) decoder projecting geometries directly into local `EPSG:25830` metres. |
@@ -164,6 +165,7 @@ Headless bevy_ecs schedules orchestrating 24 km base data ingestion, Cesium 3D T
 | [`/crates/gibraltar_pipeline/src/mod_build/layers.rs`](/crates/gibraltar_pipeline/src/mod_build/layers.rs) | Stage 2 (49.15 km satellite & surface layers): cloud-free PNOA + Esri + HD Gibraltar compositing, 4-material surface masks, 169 `.rvmat` files, and parallel `hemtt` `.paa` conversion. |
 | [`/crates/gibraltar_pipeline/src/mod_build/mod.rs`](/crates/gibraltar_pipeline/src/mod_build/mod.rs) | End-to-end 49.15 km Strait of Gibraltar Arma 3 mod builder (replaces `build_arma3_mod.py` and `bench_wrp_8192.py`): DEM + bathymetry, satellite layers, roads shapefile, configs, `8WVR` assembly, `rubin` + `armake2` binarization/packing, and WRP benchmarks. |
 | [`/crates/gibraltar_pipeline/src/mod_build/placement.rs`](/crates/gibraltar_pipeline/src/mod_build/placement.rs) | Stage 5 (49.15 km `8WVR` assembly): places custom MLOD P3Ds, curated core Gibraltar trees from `gibraltar_world.db`, and deterministic outer-Strait Mediterranean vegetation. |
+| [`/crates/gibraltar_pipeline/src/mod_build/publish.rs`](/crates/gibraltar_pipeline/src/mod_build/publish.rs) | HEMTT Steam Workshop staging and unlisted publishing (`gibraltar mod publish-prep` / `publish`). |
 | [`/crates/gibraltar_pipeline/src/phase3/clip/mod.rs`](/crates/gibraltar_pipeline/src/phase3/clip/mod.rs) | Phase 3 Stage 1 `bevy_ecs` schedule: exact per-building photogrammetry clipping and OBB-rebased height measurement. |
 | [`/crates/gibraltar_pipeline/src/phase3/clip/worker.rs`](/crates/gibraltar_pipeline/src/phase3/clip/worker.rs) | Per-cell building clipping worker executed on bounded Rayon worker pools. |
 | [`/crates/gibraltar_pipeline/src/phase3/decompose/mod.rs`](/crates/gibraltar_pipeline/src/phase3/decompose/mod.rs) | Phase 3 Scene Decomposition & Filtering `bevy_ecs` schedule: road vehicle stripping, vegetation CHM tree extraction, linear infrastructure, steep Rock cliffs, and bare ground. |

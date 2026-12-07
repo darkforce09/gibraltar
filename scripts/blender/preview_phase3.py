@@ -35,6 +35,7 @@ _CFG = load_config()
 PROJECT_ROOT = _CFG["workspace_root"]
 WORLD_DB_PATH = _CFG["world_db_path"]
 CLIFFS_DIR = _CFG["cliffs_dir"]
+FACADES_DIR = _CFG["facades_dir"]
 BLEND_PATH = _CFG["blend_dir"] / "gibraltar_24km.blend"
 
 
@@ -261,6 +262,67 @@ def import_authored_buildings(con: sqlite3.Connection, root_col: bpy.types.Colle
     return placed
 
 
+def import_hero_facade_buildings(root_col: bpy.types.Collection) -> int:
+    col = _clear_or_create_collection("Phase3_Hero_Buildings", root_col)
+    if not FACADES_DIR.is_dir():
+        return 0
+    facade_jsons = sorted(FACADES_DIR.glob("*/*.facade.json"))
+    if not facade_jsons:
+        return 0
+
+    vl = bpy.context.view_layer
+    orig_lc = vl.active_layer_collection
+    lc = _find_layer_collection(vl.layer_collection, col.name)
+    if lc is not None:
+        vl.active_layer_collection = lc
+
+    placed = 0
+    for fj in facade_jsons:
+        meta = json.loads(fj.read_text(encoding="utf-8"))
+        gers_id = str(meta.get("gers_id", fj.stem))
+        name = str(meta.get("name") or gers_id[:8])
+        glb_path = fj.parent / f"bldg_{gers_id}_facade.glb"
+        if not glb_path.is_file():
+            continue
+        wt = meta.get("world_transform") or {}
+        cx = float(wt.get("obb_cx", 0.0))
+        cy = float(wt.get("obb_cy", 0.0))
+        gz = float(wt.get("ground_z_m", 0.0))
+        yaw_deg = float(wt.get("yaw_deg", 0.0))
+
+        before = set(bpy.data.objects)
+        try:
+            bpy.ops.import_scene.gltf(filepath=str(glb_path))
+        except Exception as exc:
+            print(f"[PHASE3] WARN failed hero GLB import {glb_path.name}: {exc}")
+            continue
+        added = [o for o in bpy.data.objects if o not in before]
+        meshes = [o for o in added if o.type == "MESH"]
+        for o in added:
+            if o.type != "MESH":
+                bpy.data.objects.remove(o, do_unlink=True)
+        if not meshes:
+            continue
+
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in meshes:
+            o.select_set(True)
+        vl.objects.active = meshes[0]
+        if len(meshes) > 1:
+            bpy.ops.object.join()
+        obj = vl.objects.active
+        for existing_col in list(obj.users_collection):
+            existing_col.objects.unlink(obj)
+        col.objects.link(obj)
+        obj.name = f"Hero_{name[:28]}_{gers_id[:8]}"
+        obj.location = Vector((cx, cy, gz))
+        obj.rotation_euler = Euler((0.0, 0.0, math.radians(yaw_deg)), "XYZ")
+        placed += 1
+
+    vl.active_layer_collection = orig_lc
+    return placed
+
+
 def sync_phase3_preview(save_blend: bool = True, cliffs_only: bool = False) -> dict[str, int]:
     root_col = _clear_or_create_collection("Phase3_Decomposition")
     stats = {
@@ -268,7 +330,10 @@ def sync_phase3_preview(save_blend: bool = True, cliffs_only: bool = False) -> d
         "trees": 0,
         "infra_segments": 0,
         "authored_buildings": 0,
+        "hero_buildings": 0,
     }
+    if not cliffs_only:
+        stats["hero_buildings"] = import_hero_facade_buildings(root_col)
     if not cliffs_only and WORLD_DB_PATH.is_file():
         con = sqlite3.connect(str(WORLD_DB_PATH))
         try:

@@ -30,6 +30,8 @@ pub struct WorkspacePaths {
     pub copernicus_dir: PathBuf,
     pub strait_sat_cache_dir: PathBuf,
     pub outer_roads_cache_json: PathBuf,
+    pub outer_buildings_cache_json: PathBuf,
+    pub dem_49km_raw_su: PathBuf,
     pub world_db_path: PathBuf,
     pub phase3_dir: PathBuf,
     pub phase3_buildings_dir: PathBuf,
@@ -40,7 +42,9 @@ pub struct WorkspacePaths {
     pub blend_dir: PathBuf,
     pub blend_buildings_dir: PathBuf,
     pub assets_p3d_dir: PathBuf,
+    pub workshop_dir: PathBuf,
     pub build_dir: PathBuf,
+    pub hemtt_workshop_dir: PathBuf,
     pub placements_custom_json: PathBuf,
     pub blender_scripts_dir: PathBuf,
     pub cgal_ksr_bin: PathBuf,
@@ -72,6 +76,8 @@ impl WorkspacePaths {
         let copernicus_dir = source_dir.join("copernicus_strait");
         let strait_sat_cache_dir = source_dir.join("strait_sat_49km");
         let outer_roads_cache_json = source_dir.join("strait_outer_roads.json");
+        let outer_buildings_cache_json = source_dir.join("strait_outer_buildings.json");
+        let dem_49km_raw_su = export_49km_dir.join("gibraltar_49km_su.f32");
         let world_db_path = data_dir.join("gibraltar_world.db");
         let phase3_dir = data_dir.join("phase3");
         let phase3_buildings_dir = phase3_dir.join("buildings");
@@ -82,7 +88,9 @@ impl WorkspacePaths {
         let blend_dir = root.join("blend");
         let blend_buildings_dir = blend_dir.join("buildings");
         let assets_p3d_dir = root.join("assets").join("p3d");
+        let workshop_dir = root.join("workshop");
         let build_dir = root.join("build");
+        let hemtt_workshop_dir = build_dir.join("hemtt_workshop");
         let placements_custom_json = build_dir.join("placements_custom.json");
         let blender_scripts_dir = root.join("scripts").join("blender");
         let cgal_ksr_bin = root
@@ -115,6 +123,8 @@ impl WorkspacePaths {
             copernicus_dir,
             strait_sat_cache_dir,
             outer_roads_cache_json,
+            outer_buildings_cache_json,
+            dem_49km_raw_su,
             world_db_path,
             phase3_dir,
             phase3_buildings_dir,
@@ -125,7 +135,9 @@ impl WorkspacePaths {
             blend_dir,
             blend_buildings_dir,
             assets_p3d_dir,
+            workshop_dir,
             build_dir,
+            hemtt_workshop_dir,
             placements_custom_json,
             blender_scripts_dir,
             cgal_ksr_bin,

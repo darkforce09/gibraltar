@@ -21,9 +21,10 @@ pub use entities::{
 pub use error::{PipelineError, PipelineResult};
 pub use gibraltar_spatial::{DecomposeConfig, InteriorMode};
 pub use mod_build::{
-    BenchWrpConfig, BenchWrpReport, Dem49KmOutput, ModBuildSummary, binarize_and_pack_stage,
-    build_configs_stage, build_dem_49km_stage, build_full_mod, build_layers_stage,
-    build_roads_stage, build_wrp_stage, run_bench_wrp,
+    BenchWrpConfig, BenchWrpReport, Dem49KmOutput, HemttPublishSummary, ModBuildSummary,
+    binarize_and_pack_stage, build_configs_stage, build_dem_49km_stage, build_full_mod,
+    build_layers_stage, build_outer_buildings_stage, build_roads_stage, build_wrp_stage,
+    prepare_hemtt_workshop_stage, run_bench_wrp, run_hemtt_publish,
 };
 pub use phase3::{
     BENCHMARK_5_BUILDING_IDS, BuildingClipConfig, BuildingClipSummary, FacadeBuildingMetric,

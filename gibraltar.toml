@@ -437,3 +437,13 @@ p3d_hdr_max_v = 178
 cliff_lod_targets = [2400, 600, 160]
 skyline_cell_m = 200.0
 skyline_max_per_cell = 25
+mockup_cell_m = 250.0
+mockup_max_per_cell = 40
+
+[workshop]
+version = "0.1.0"
+prefix = "gibraltar"
+title = "Strait of Gibraltar 49.15km (WIP)"
+language = "english"
+visibility = "unlisted"
+tags = ["Mod", "Terrain"]

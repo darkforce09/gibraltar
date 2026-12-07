@@ -26,6 +26,9 @@ pub struct CustomAssetPlacement {
     pub yaw_deg: f64,
     #[serde(default = "default_scale")]
     pub scale: f64,
+    /// When `true`, `(x, y, z)` are already in 49.15 km world-local metres rather than 24.58 km core-local.
+    #[serde(default)]
+    pub world_space: bool,
 }
 
 fn default_scale() -> f64 {
@@ -290,8 +293,22 @@ pub fn write_world_configs(
     })?;
 
     let mod_cpp = format!(
-        "name = \"{}\";\nauthor = \"{}\";\noverview = \"{}\";\n",
-        cfg.project.name, cfg.project.author, cfg.project.overview
+        "name = \"{}\";\n\
+         author = \"{}\";\n\
+         overview = \"{}\";\n\
+         tooltip = \"{}\";\n\
+         tooltipOwned = \"{}\";\n\
+         picture = \"{wn}\\data\\picturemap_ca.paa\";\n\
+         logo = \"{wn}\\data\\picturemap_ca.paa\";\n\
+         logoOver = \"{wn}\\data\\picturemap_ca.paa\";\n\
+         logoSmall = \"{wn}\\data\\picturemap_ca.paa\";\n\
+         hideName = 0;\n\
+         hidePicture = 0;\n",
+        cfg.project.name,
+        cfg.project.author,
+        cfg.project.overview,
+        cfg.project.short_description,
+        cfg.project.name,
     );
     let mod_path = mod_dir.join("mod.cpp");
     std::fs::write(&mod_path, mod_cpp).map_err(|source| ArmaError::Io {

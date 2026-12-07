@@ -13,5 +13,5 @@ pub use project::{
     BenchmarkTierConfig, BenchmarkWrpConfig, BiomeVariantConfig, BlenderConfig,
     CoordinateFrameConfig, Dem24KmConfig, HdrCalibrationConfig, KeyplaceConfig, KeyplaceCoordKind,
     ProjectConfig, ProjectMetaConfig, RoadTypeConfig, SourcesConfig, UrbanZoneConfig,
-    World49KmConfig, ZoneBoxConfig,
+    WorkshopConfig, World49KmConfig, ZoneBoxConfig,
 };
