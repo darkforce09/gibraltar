@@ -1,0 +1,3 @@
+[alias]
+# Runs the self-contained `tools/xtask` repository governance & CI runner.
+xtask = "run --package xtask --"

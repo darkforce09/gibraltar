@@ -1,0 +1,22 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_BUILD_JOBS: 4
+      RUST_TEST_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy --no-self-update
+      - run: cargo xtask check fmt
+      - run: cargo xtask check laws
+      - run: cargo xtask check code-map
+      - run: cargo xtask check clippy
+      - run: cargo xtask check test

@@ -1,0 +1,29 @@
+[package]
+name = "gibraltar_cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Unified CLI (`gibraltar`) for the Gibraltar & Strait of Gibraltar Arma 3 spatial pipeline and mod builder."
+
+[package.metadata.boundary]
+role = "app"
+
+[[bin]]
+name = "gibraltar"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+gibraltar_arma = { workspace = true }
+gibraltar_core = { workspace = true }
+gibraltar_db = { workspace = true }
+gibraltar_ingest = { workspace = true }
+gibraltar_pipeline = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

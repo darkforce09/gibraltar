@@ -1,0 +1,29 @@
+[package]
+name = "gibraltar_spatial"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "OGC 3D Tileset schema, ECEF bounding-volume intersection, GLB/b3dm local-UTM transform re-baking, GeoTIFF/NPY DEM processing, building clipping, KSR assembly, facade stamping, and scene decomposition."
+
+[package.metadata.boundary]
+role = "domain"
+
+[dependencies]
+geo = { workspace = true }
+gibraltar_core = { workspace = true }
+glam = { workspace = true }
+image = { workspace = true }
+rayon = { workspace = true }
+rstar = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tiff = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

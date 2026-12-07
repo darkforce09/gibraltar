@@ -1,0 +1,8 @@
+# Clippy configuration for every crate in the workspace.
+# Tests may call `unwrap()`: `clippy::unwrap_used` in `[workspace.lints]` binds production code only.
+allow-unwrap-in-tests = true
+
+# Keep all scratch and temporary files repository-contained under `.gibraltar/tmp/`.
+disallowed-methods = [
+    { path = "std::env::temp_dir", reason = "Use repository-contained paths under `.gibraltar/tmp/` via `gibraltar_core::config::WorkspacePaths::tmp_dir()` instead of OS `/tmp`" },
+]

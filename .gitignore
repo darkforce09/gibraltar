@@ -1,0 +1,38 @@
+# Secrets & machine-local environment
+.env
+.env.*
+!.env.example
+
+# Cargo build output & backups
+/target/
+**/*.rs.bk
+
+# Native C++ build outputs
+/native/*/build/
+
+# Generated Arma 3 mod staging & PBOs
+/build/
+
+# Downloaded & derived geospatial caches, DEMs, SQLite DB, Phase 3 outputs
+/data/
+
+# Large Blender scene files & backups
+/blend/
+
+# Self-contained runtime temp/scratch & contributor workstation scratch
+/.gibraltar/
+/.workstation/
+
+# Linked git worktrees (README keeps the folder in every clone)
+/.worktrees/*
+!/.worktrees/README.md
+
+# Local IDE / agent state
+/.claude/
+/.strata/
+/.vscode/settings.json
+
+# OS & Python bytecode
+.DS_Store
+__pycache__/
+*.pyc

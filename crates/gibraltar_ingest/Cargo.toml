@@ -1,0 +1,30 @@
+[package]
+name = "gibraltar_ingest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Pure-Rust geospatial ingestion for Overture Maps (GeoParquet via STAC), Microsoft ML Buildings, OpenStreetMap v0.6 / Overpass, IGN WCS/PNOA, Copernicus GLO-30, and Esri World Imagery."
+
+[package.metadata.boundary]
+role = "io"
+
+[dependencies]
+arrow-array = { workspace = true }
+bytes = { workspace = true }
+flate2 = { workspace = true }
+futures = { workspace = true }
+geo-traits = { workspace = true }
+gibraltar_core = { workspace = true }
+parquet = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+wkb = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,439 @@
+# Declarative project, geospatial frame, data source, Arma 3 world, and Blender configuration.
+# Machine-local secrets and tool binary overrides live in `.env` (see `.env.example`).
+
+[project]
+name = "Strait of Gibraltar 49.15km (16384 @ 3.0m)"
+short_description = "Strait of Gibraltar (49.15 km HD)"
+author = "Gibraltar Project"
+world_name = "gibraltar"
+world_patch_class = "gibraltar_world"
+assets_addon_name = "gibraltar_assets"
+assets_addon_title = "Gibraltar 3D Assets"
+mod_dir_name = "@gibraltar"
+overview = "1:1 Strait of Gibraltar (Gibraltar, Spain & Morocco) 16384x16384 @ 3.0m PvP terrain."
+
+[coordinate_frame]
+crs = "EPSG:25830"
+utm_zone = 30
+utm_zone_label = "30N"
+central_meridian_deg = -3.0
+core_origin_easting_m = 270000.0
+core_origin_northing_m = 3993500.0
+core_grid_size = 8192
+core_cell_size_m = 3.0
+tiles_n = 4
+sub_per_tile = 4
+hd_sub_tiles = [
+  [3, 11],
+  [3, 12],
+  [4, 11],
+  [4, 12],
+  [5, 11],
+  [5, 12],
+  [6, 11],
+  [6, 12],
+]
+peninsula_min_easting_m = 286896.0
+peninsula_max_easting_m = 290000.0
+peninsula_min_northing_m = 3998100.0
+peninsula_max_northing_m = 4004200.0
+peninsula_min_z_m = -50.0
+peninsula_max_z_m = 600.0
+gibraltar_north_border_northing_m = 4003725.0
+gibraltar_west_border_easting_m = 286500.0
+
+[sources]
+cesium_google_3d_tiles_asset_id = 2275207
+overture_release = "2026-11-18.0"
+ign_wcs_url = "https://servicios.idee.es/wcs-inspire/mdt"
+ign_coverage_id = "Elevacion25830_5"
+pnoa_wms_url = "https://www.ign.es/wms-inspire/pnoa-ma"
+esri_tile_url = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+esri_export_url = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export"
+osm_api_url = "https://api.openstreetmap.org/api/0.6/map.json"
+overpass_endpoints = [
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+]
+copernicus_base_url = "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com"
+
+[sources.dem_24km]
+osm_tile_grid_n = 6
+wcs_buffer_m = 120.0
+gentle_sigma = 0.7
+slope_blend_min_deg = 8.0
+slope_blend_max_deg = 16.0
+reclamation_elevation_m = 2.8
+reclamation_feather_px = 3.0
+reclamation_dilation_iters = 2
+runway_deck_elevation_m = 7.5
+kingsway_tunnel_floor_m = 0.8
+runway_x_min_m = 17620.0
+runway_x_max_m = 19620.0
+runway_y_min_m = 9540.0
+runway_y_max_m = 10050.0
+runway_core_x_min_m = 17665.0
+runway_core_x_max_m = 19575.0
+runway_feather_x_m = 35.0
+runway_core_y_min_m = 9600.0
+runway_core_y_max_m = 9995.0
+runway_feather_y_south_m = 65.0
+runway_feather_y_north_m = 60.0
+sea_seeds_local_m = [
+  [23500.0, 1500.0],
+  [16000.0, 1500.0],
+  [14500.0, 7500.0],
+  [23500.0, 10000.0],
+  [23500.0, 16000.0],
+  [12000.0, 1500.0],
+]
+outer_sat_zoom = 16
+outer_sat_px = 4096
+hd_sat_zoom = 19
+hd_sat_px = 6144
+layer_grid_target = 512
+
+[world_49km]
+shift_easting_m = 14496.0
+shift_northing_m = 24576.0
+grid_size = 16384
+cell_size_m = 3.0
+land_range = 1024
+sat_res_m = 2.0
+tile_size_px = 2048
+landgrid_cells_per_tile = 80
+arma3_false_easting_m = 200000.0
+ocean_rgb = [10, 24, 44]
+copernicus_tiles = [
+  [35, -6],
+  [35, -5],
+  [36, -6],
+  [36, -5],
+]
+feather_ramp_px = 50
+max_oprw_peaks = 300
+min_peak_dist_m = 600.0
+center_local_core = [18450.0, 8450.0, 350.0]
+ils_local_core = [17460.0, 9950.0]
+ils_direction = [-1.0, 0.08, 0.0]
+latitude = -36.02
+longitude = -5.42
+overpass_bbox_wgs84 = [35.82, -5.73, 36.29, -5.17]
+outer_trees_target = 90000
+rng_seed_core = 42
+rng_seed_outer = 101
+
+[world_49km.hdr_calibration]
+gain = 0.72
+gamma = 1.12
+saturation = 0.92
+
+[[world_49km.urban_zones]]
+name = "gibraltar"
+min_x_m = 31496.0
+max_x_m = 34296.0
+min_y_m = 29376.0
+max_y_m = 35176.0
+max_slope_deg = 16.0
+max_elevation_m = 95.0
+
+[[world_49km.urban_zones]]
+name = "ceuta"
+min_x_m = 33500.0
+max_x_m = 37500.0
+min_y_m = 3500.0
+max_y_m = 6800.0
+max_slope_deg = 15.0
+
+[[world_49km.urban_zones]]
+name = "tangier_med"
+min_x_m = 15800.0
+max_x_m = 19800.0
+min_y_m = 3500.0
+max_y_m = 6000.0
+max_slope_deg = 12.0
+
+[[world_49km.hd_sat_regions]]
+name = "gibraltar_bay"
+min_x_m = 21496.0
+max_x_m = 35996.0
+min_y_m = 27076.0
+max_y_m = 40576.0
+
+[[world_49km.hd_sat_regions]]
+name = "ceuta"
+min_x_m = 32500.0
+max_x_m = 38000.0
+min_y_m = 2500.0
+max_y_m = 7500.0
+
+[[world_49km.keyplaces]]
+name = "Gibraltar"
+coord_kind = "core_local"
+x = 18350.0
+y = 8450.0
+place_type = "NameCityCapital"
+radius_m = 600.0
+
+[[world_49km.keyplaces]]
+name = "Runway 27 (Airport)"
+coord_kind = "core_local"
+x = 18320.0
+y = 9950.0
+place_type = "Airport"
+radius_m = 450.0
+
+[[world_49km.keyplaces]]
+name = "The Rock (426m)"
+coord_kind = "core_local"
+x = 18890.0
+y = 7700.0
+place_type = "Mount"
+radius_m = 450.0
+
+[[world_49km.keyplaces]]
+name = "Europa Point"
+coord_kind = "core_local"
+x = 18820.0
+y = 5200.0
+place_type = "NameMarine"
+radius_m = 350.0
+
+[[world_49km.keyplaces]]
+name = "Algeciras"
+coord_kind = "core_local"
+x = 9500.0
+y = 8300.0
+place_type = "NameCity"
+radius_m = 900.0
+
+[[world_49km.keyplaces]]
+name = "La Linea"
+coord_kind = "core_local"
+x = 18600.0
+y = 11700.0
+place_type = "NameCity"
+radius_m = 700.0
+
+[[world_49km.keyplaces]]
+name = "San Roque"
+coord_kind = "core_local"
+x = 15600.0
+y = 16500.0
+place_type = "NameVillage"
+radius_m = 550.0
+
+[[world_49km.keyplaces]]
+name = "Bay of Gibraltar"
+coord_kind = "core_local"
+x = 14200.0
+y = 7800.0
+place_type = "NameMarine"
+radius_m = 1200.0
+
+[[world_49km.keyplaces]]
+name = "Strait of Gibraltar"
+coord_kind = "world_local"
+x = 24000.0
+y = 16500.0
+place_type = "NameMarine"
+radius_m = 2500.0
+
+[[world_49km.keyplaces]]
+name = "Tarifa"
+coord_kind = "lat_lon"
+x = 36.0130
+y = -5.6050
+place_type = "NameCity"
+radius_m = 800.0
+
+[[world_49km.keyplaces]]
+name = "Punta Carnero"
+coord_kind = "lat_lon"
+x = 36.0770
+y = -5.4290
+place_type = "NameMarine"
+radius_m = 450.0
+
+[[world_49km.keyplaces]]
+name = "Ceuta"
+coord_kind = "lat_lon"
+x = 35.8894
+y = -5.3198
+place_type = "NameCityCapital"
+radius_m = 900.0
+
+[[world_49km.keyplaces]]
+name = "Jebel Musa (851m)"
+coord_kind = "lat_lon"
+x = 35.8980
+y = -5.4120
+place_type = "Mount"
+radius_m = 900.0
+
+[[world_49km.keyplaces]]
+name = "Tangier Med Port"
+coord_kind = "lat_lon"
+x = 35.8800
+y = -5.5120
+place_type = "NameCity"
+radius_m = 900.0
+
+[[world_49km.keyplaces]]
+name = "Ksar es-Seghir"
+coord_kind = "lat_lon"
+x = 35.8440
+y = -5.5600
+place_type = "NameVillage"
+radius_m = 500.0
+
+[[world_49km.keyplaces]]
+name = "Fnideq"
+coord_kind = "lat_lon"
+x = 35.8490
+y = -5.3570
+place_type = "NameCity"
+radius_m = 650.0
+
+[[world_49km.keyplaces]]
+name = "Belyounech"
+coord_kind = "lat_lon"
+x = 35.9100
+y = -5.3880
+place_type = "NameVillage"
+radius_m = 400.0
+
+[[world_49km.road_types]]
+id = 1
+class_name = "Road0001"
+width_m = 12.0
+main_str_tex = 'a3\roads_f\roads_ae\data\surf_roadtarmac_highway_ca.paa'
+main_ter_tex = 'a3\roads_f\roads_ae\data\surf_roadtarmac_highway_end_ca.paa'
+main_mat = 'a3\roads_f\roads_ae\data\surf_roadtarmac_highway.rvmat'
+map_type = "main road"
+ai_path_offset = 1.0
+osm_highways = ["motorway", "motorway_link"]
+
+[[world_49km.road_types]]
+id = 2
+class_name = "Road0002"
+width_m = 10.0
+main_str_tex = 'a3\roads_f\roads_ae\data\surf_roadtarmac_main_road_ca.paa'
+main_ter_tex = 'a3\roads_f\roads_ae\data\surf_roadtarmac_main_road_end_ca.paa'
+main_mat = 'a3\roads_f\roads_ae\data\surf_roadtarmac_main_road.rvmat'
+map_type = "main road"
+ai_path_offset = 1.0
+osm_highways = ["trunk", "trunk_link", "primary", "primary_link"]
+
+[[world_49km.road_types]]
+id = 3
+class_name = "Road0003"
+width_m = 8.0
+main_str_tex = 'a3\roads_f\roads_ae\data\surf_roadtarmac_main_road_ca.paa'
+main_ter_tex = 'a3\roads_f\roads_ae\data\surf_roadtarmac_main_road_end_ca.paa'
+main_mat = 'a3\roads_f\roads_ae\data\surf_roadtarmac_main_road.rvmat'
+map_type = "road"
+ai_path_offset = 1.5
+osm_highways = ["secondary", "secondary_link"]
+
+[[world_49km.road_types]]
+id = 4
+class_name = "Road0004"
+width_m = 7.0
+main_str_tex = 'a3\roads_f\roads_ae\data\surf_roadconcrete_city_road_ca.paa'
+main_ter_tex = 'a3\roads_f\roads_ae\data\surf_roadconcrete_city_road_end_ca.paa'
+main_mat = 'a3\roads_f\roads_ae\data\surf_roadconcrete_city_road.rvmat'
+map_type = "road"
+ai_path_offset = 1.5
+osm_highways = ["tertiary", "tertiary_link"]
+
+[[world_49km.road_types]]
+id = 5
+class_name = "Road0005"
+width_m = 5.5
+main_str_tex = 'a3\roads_f\roads_ae\data\surf_roadconcrete_city_road_ca.paa'
+main_ter_tex = 'a3\roads_f\roads_ae\data\surf_roadconcrete_city_road_end_ca.paa'
+main_mat = 'a3\roads_f\roads_ae\data\surf_roadconcrete_city_road.rvmat'
+map_type = "track"
+ai_path_offset = 1.0
+osm_highways = ["residential", "unclassified", "living_street"]
+
+[[world_49km.biomes.mediterranean_pine]]
+model = 'a3\plants_f\tree\t_pinuss2s_f.p3d'
+bounding_center_y_m = 7.01
+scale_min = 0.70
+scale_max = 1.05
+
+[[world_49km.biomes.mediterranean_pine]]
+model = 'a3\plants_f\tree\t_pinuss1s_f.p3d'
+bounding_center_y_m = 4.40
+scale_min = 0.80
+scale_max = 1.15
+
+[[world_49km.biomes.olive_grove]]
+model = 'a3\plants_f\tree\t_oleae2s_f.p3d'
+bounding_center_y_m = 6.55
+scale_min = 0.65
+scale_max = 1.00
+
+[[world_49km.biomes.olive_grove]]
+model = 'a3\plants_f\tree\t_oleae1s_f.p3d'
+bounding_center_y_m = 3.92
+scale_min = 0.75
+scale_max = 1.10
+
+[[world_49km.biomes.urban_palm]]
+model = 'a3\plants_f\tree\t_phoenixc1s_f.p3d'
+bounding_center_y_m = 4.11
+scale_min = 0.75
+scale_max = 1.15
+
+[[world_49km.biomes.urban_palm]]
+model = 'a3\plants_f\tree\t_phoenixc3s_f.p3d'
+bounding_center_y_m = 10.00
+scale_min = 0.55
+scale_max = 0.85
+
+[[world_49km.biomes.rock_maquis_shrub]]
+model = 'a3\plants_f\bush\b_neriumo2s_f.p3d'
+bounding_center_y_m = 2.13
+scale_min = 0.75
+scale_max = 1.20
+
+[[world_49km.biomes.rock_maquis_shrub]]
+model = 'a3\plants_f\bush\b_ficusc1s_f.p3d'
+bounding_center_y_m = 4.19
+scale_min = 0.55
+scale_max = 0.90
+
+[benchmark_wrp]
+map_size = 8192
+layer_size = 4096
+cell_size_m = 3.0
+rubin_timeout_s = 600
+binarize_timeout_s = 180
+
+[[benchmark_wrp.tiers]]
+label = "Altis / Tanoa"
+object_count = 2000000
+
+[[benchmark_wrp.tiers]]
+label = "TB 32-bit Wall"
+object_count = 6500000
+
+[[benchmark_wrp.tiers]]
+label = "Zagorsk Record"
+object_count = 13225388
+
+[[benchmark_wrp.tiers]]
+label = "PMC Record"
+object_count = 20764846
+
+[blender]
+a3ob_module = "bl_ext.user_default.Arma3ObjectBuilder"
+p3d_hdr_gain = 0.64
+p3d_hdr_gamma = 1.15
+p3d_hdr_max_v = 178
+cliff_lod_targets = [2400, 600, 160]
+skyline_cell_m = 200.0
+skyline_max_per_cell = 25

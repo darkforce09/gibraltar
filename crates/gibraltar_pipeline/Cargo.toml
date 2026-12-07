@@ -1,0 +1,33 @@
+[package]
+name = "gibraltar_pipeline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Headless bevy_ecs schedules orchestrating 24 km base data ingestion, Cesium 3D Tiles alignment, GERS conflation, Phase 3 mesh extraction/reconstruction/decomposition, 49 km Arma 3 mod building, and Blender task orchestration."
+
+[package.metadata.boundary]
+role = "pipeline"
+
+[dependencies]
+bevy_ecs = { workspace = true }
+geo = { workspace = true }
+gibraltar_arma = { workspace = true }
+gibraltar_cesium = { workspace = true }
+gibraltar_core = { workspace = true }
+gibraltar_db = { workspace = true }
+gibraltar_ingest = { workspace = true }
+gibraltar_spatial = { workspace = true }
+rayon = { workspace = true }
+rstar = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

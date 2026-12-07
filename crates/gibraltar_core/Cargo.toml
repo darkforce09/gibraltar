@@ -1,0 +1,24 @@
+[package]
+name = "gibraltar_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Core coordinate transforms (WGS84 ECEF, EGM2008, EPSG:25830, EPSG:3857), declarative project/environment configuration, workspace paths, and shared bevy_ecs domain components."
+
+[package.metadata.boundary]
+role = "foundation"
+
+[dependencies]
+bevy_ecs = { workspace = true }
+dotenvy = { workspace = true }
+glam = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+toml = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

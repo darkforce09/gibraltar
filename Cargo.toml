@@ -1,0 +1,76 @@
+# The Gibraltar Arma 3 terrain pipeline workspace: coordinate/config core (`gibraltar_core`),
+# SQLite entity registry (`gibraltar_db`), spatial mesh/DEM algorithms (`gibraltar_spatial`),
+# Arma 3 terrain/mod formats (`gibraltar_arma`), Cesium 3D Tiles I/O (`gibraltar_cesium`),
+# open geospatial data ingestion (`gibraltar_ingest`), headless bevy_ecs pipelines
+# (`gibraltar_pipeline`), CLI entrypoint (`gibraltar_cli`), and repository governance (`tools/xtask`).
+[workspace]
+resolver = "3"
+members = [
+    "crates/*",
+    "tools/*",
+]
+default-members = ["crates/gibraltar_cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+gibraltar_arma = { path = "crates/gibraltar_arma" }
+gibraltar_cesium = { path = "crates/gibraltar_cesium" }
+gibraltar_core = { path = "crates/gibraltar_core" }
+gibraltar_db = { path = "crates/gibraltar_db" }
+gibraltar_ingest = { path = "crates/gibraltar_ingest" }
+gibraltar_pipeline = { path = "crates/gibraltar_pipeline" }
+gibraltar_spatial = { path = "crates/gibraltar_spatial" }
+
+arrow-array = "60.2.0"
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "multi_threaded", "async_executor"] }
+bytes = "1.12.2"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+dotenvy = "0.15.7"
+flate2 = "1.1.11"
+futures = "0.3.34"
+geo = "0.34.0"
+geo-traits = "0.3.0"
+glam = { version = "0.34.3", features = ["serde"] }
+hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd", "async"] }
+rayon = "1.12.0"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "gzip", "json"] }
+rstar = "0.14.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154" }
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tiff = "0.11.3"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+toml = "1.2.3"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["v5", "serde"] }
+walkdir = "2.5.1"
+wkb = "0.9.3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

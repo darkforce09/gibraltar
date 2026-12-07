@@ -1,0 +1,17 @@
+# Editor whitespace settings for the repository. rustfmt formats Rust; this file keeps editors
+# consistent on all other text files.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,yml,yaml,toml}]
+indent_style = space
+indent_size = 2
+
+# Markdown hard breaks use two trailing spaces, so trailing whitespace stays.
+[*.md]
+trim_trailing_whitespace = false

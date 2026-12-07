@@ -1,0 +1,25 @@
+[package]
+name = "gibraltar_db"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SQLite spatial entity registry (`gibraltar_world.db`) engineered for 1.2M-2.0M Arma 3 map objects with canonical Overture GERS UUIDs, provenance, and conflation conflict auditing."
+
+[package.metadata.boundary]
+role = "storage"
+
+[dependencies]
+gibraltar_core = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
