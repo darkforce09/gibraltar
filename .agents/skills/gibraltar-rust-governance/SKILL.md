@@ -10,7 +10,7 @@ description: >-
 
 # Gibraltar Rust Workspace Governance & API Notes
 
-Every commit and PR must pass `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4 cargo xtask check all` cleanly. Always keep Cargo concurrency bounded (`CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4`) and never run two Cargo builds concurrently in the same workspace.
+Every commit and PR must pass `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4 cargo xtask check all` cleanly. Always keep Cargo concurrency bounded (`CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4`) and never run two Cargo builds concurrently in the same workspace. Commit every verified iteration immediately (never stack a new task or refactor on top of a dirty tree; `cargo xtask check commit-scope` blocks mega-commits `> 12` non-generated files or `> 800` changed lines).
 
 ## 1. Mandatory Quality Gate & Code Map Commands
 
@@ -24,7 +24,10 @@ CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4 cargo xtask check all
 # Fast-iterate on specific static laws
 CARGO_BUILD_JOBS=4 cargo xtask check laws --only crate-tiers file-length doc-links
 
-# Install .git/hooks/pre-commit (runs fmt, laws, code-map)
+# Verify staged diff stays within single-iteration scope ceiling (<= 12 files / <= 800 lines)
+CARGO_BUILD_JOBS=4 cargo xtask check commit-scope
+
+# Install .git/hooks/pre-commit (runs commit-scope, fmt, laws, code-map)
 CARGO_BUILD_JOBS=4 cargo xtask install-hooks
 ```
 

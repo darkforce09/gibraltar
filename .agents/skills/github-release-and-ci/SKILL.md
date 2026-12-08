@@ -50,7 +50,7 @@ gh run view <run-id> --repo darkforce09/gibraltar --log-failed
 ```
 
 ### Difference Between Local Hook, Local Gate & GitHub Actions CI
-- **`.git/hooks/pre-commit`** (`cargo xtask install-hooks`): Fast checks only (`fmt` → `laws` → `code-map`).
+- **`.git/hooks/pre-commit`** (`cargo xtask install-hooks`): Fast checks only (`commit-scope` → `fmt` → `laws` → `code-map`). Commit every verified iteration cleanly (`<= 12` non-generated files / `<= 800` changed lines) rather than bundling multiple features into one dump.
 - **`cargo xtask check all`**: Full local gate (`fmt` → `clippy` → `test` → `laws` → `code-map`).
 - **`.github/workflows/ci.yml`** (`ubuntu-24.04` + `windows-2022`, Rust `1.100.0`): Fail-fast static order (`fmt` → `laws` → `code-map` → `clippy` → `test`), bounded to `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4`.
 

@@ -33,11 +33,13 @@ CARGO_BUILD_JOBS=4 cargo xtask code-map
 
 ## Pre-Commit Hook
 
-Install the local `.git/hooks/pre-commit` guard (runs the 3 fast checks: `fmt`, `laws`, and `code-map`):
+Install the local `.git/hooks/pre-commit` guard (runs the 4 fast checks in fail-fast order: `commit-scope`, `fmt`, `laws`, and `code-map`):
 
 ```bash
 CARGO_BUILD_JOBS=4 cargo xtask install-hooks
 ```
+
+`cargo xtask check commit-scope` enforces a balanced single-iteration ceiling (`<= 12` non-generated files and `<= 800` changed lines, soft warning at `8` files / `500` lines, excluding `Cargo.lock` and [`/documentation/architecture/code_map.md`](/documentation/architecture/code_map.md)) to prevent accidental mega-commits without impeding normal iteration speed (`GIBRALTAR_ALLOW_LARGE_COMMIT=1` for rare audited overrides).
 
 ## GitHub Actions CI & Remote Verification
 

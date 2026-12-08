@@ -31,15 +31,26 @@ Every pull request and commit must pass `cargo xtask check all` cleanly:
 - **Secrets**: Never read, print, log, or commit `.env`.
 - **Locked terrain & scene guardrails**: Never silently downgrade the locked **`16384 × 16384 @ 3.0 m`** (49.15 km Strait) terrain grid specification, and never call `bpy.ops.wm.read_factory_settings(use_empty=True)` in Blender scripts. See [`/documentation/reference/decisions_and_benchmarks.md`](/documentation/reference/decisions_and_benchmarks.md) for locked choices.
 
-## 4. Verification Commands
+## 4. Git & Commit-Every-Iteration Discipline
+
+Granular, `git bisect`-able history is mandatory across all human and agent work:
+
+- **Never start on a dirty tree**: Run `git status --short` before starting any new task, refactor, or experiment. Commit (or cleanly resolve) pending verified edits first — never stack a refactor onto uncommitted changes.
+- **Commit every verified iteration**: Commit at the end of **every** coherent, verified iteration (a bug fix, a single pipeline/config step, a test pass, or a doc update) — never accumulate multiple features or entire refactors in one uncommitted pile.
+- **Never end a task dirty**: Do not finish a session leaving verified edits uncommitted unless the user explicitly instructs not to commit.
+- **Pre-commit scope guardrail (`cargo xtask check commit-scope`)**: Wired into `.git/hooks/pre-commit` (`cargo xtask install-hooks`). Hard-blocks mega-commits exceeding **`12` non-generated files** or **`800` changed lines** (soft warning above `8` files / `500` lines; excludes `Cargo.lock` and `code_map.md`; audited escape hatch `GIBRALTAR_ALLOW_LARGE_COMMIT=1` only for rare single-iteration imports/rewrites).
+- **Preserve iteration checkpoints**: Use concise conventional prefixes (`fix(scope):`, `feat(scope):`, `test(scope):`, `refactor(scope):`, `config(scope):`, `docs(scope):`, `chore(scope):`) and never squash or amend away atomic checkpoints unless explicitly requested.
+
+## 5. Verification Commands
 
 ```bash
 CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4 cargo xtask check all
+CARGO_BUILD_JOBS=4 cargo xtask check commit-scope
 CARGO_BUILD_JOBS=4 cargo xtask code-map
 CARGO_BUILD_JOBS=4 cargo xtask install-hooks
 ```
 
-## 5. Workspace Agent Skills & Documentation Map
+## 6. Workspace Agent Skills & Documentation Map
 
 Project-specific Antigravity skills live under [`.agents/skills/`](/.agents/skills) (progressive disclosure, zero `.py` files): `arma3-mod-build-and-launch`, `arma3-workshop-publish`, `google-3d-tiles-and-gers-registry`, `cgal-ksr-and-stage3-facades`, `blender-5-gibraltar-authoring`, `gibraltar-rust-governance`, and `github-release-and-ci`.
 

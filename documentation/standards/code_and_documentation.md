@@ -23,3 +23,8 @@ All rules below are checked statically by `cargo xtask check laws` and `cargo xt
 
 - **Folder READMEs**: Every zone root (`crates/`, `tools/`, `native/`, `scripts/`, `documentation/` and its sub-areas) and every crate/native member has a concise `README.md` (`<= 80` lines). No `.md` files inside any `src/`.
 - **Live docs**: Non-README files under `/documentation/` use `snake_case.md` naming, declare `**Status:** live` at the top, and use repository-absolute `/...` links validated by `doc-links`.
+
+## Git Commit Discipline
+
+- **Commit every verified iteration**: Commit each working iteration immediately after verification so `git bisect` isolates regressions cleanly; never begin a refactor on top of uncommitted edits or bundle unrelated features into one commit.
+- **Pre-commit scope guardrail**: `cargo xtask check commit-scope` (installed via `cargo xtask install-hooks`) enforces **`<= 12` non-generated files** and **`<= 800` changed lines** per commit (soft warning above `8` files / `500` lines; excludes `Cargo.lock` and [`/documentation/architecture/code_map.md`](/documentation/architecture/code_map.md); override `GIBRALTAR_ALLOW_LARGE_COMMIT=1` only for rare unavoidable single-iteration imports/rewrites).
