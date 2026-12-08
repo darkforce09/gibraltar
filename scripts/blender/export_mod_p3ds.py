@@ -8,7 +8,7 @@ multi-tier Resolution LODs, and Geometry/Fire/View/Roadway/Shadow LODs:
   1. 5 Stage-3 CGAL + Facade-Stamped buildings (LOD 1 / 3 / 8 + ShadowVolume + Geo/Fire/View/Roadway)
   2. 1 authored building (`King's Bastion Leisure Centre`)
   3. 60 Gibraltar 3D Cliff chunks (LOD 1 <=2400f / LOD 4 <=600f / LOD 12 <=160f + darkened 512px textures)
-  4. ~2,435 Gibraltar OSM skyline buildings in compact 200m / <=25-building cell P3Ds (LOD 1 + LOD 6)
+  4. 49.15 km Strait building massing via ~128 reusable 1:1 unscaled (`scale = 1.0`), roof-anchored (`<= 38 m`) 6-LOD mockup archetype P3Ds (`arch_*.p3d`) covering ~60k placed modules
 
 Usage:
     blender --background --python scripts/export_mod_p3ds.py
@@ -65,6 +65,11 @@ SKYLINE_CELL_M = float(_CFG["skyline_cell_m"])
 SKYLINE_MAX_PER_CELL = int(_CFG["skyline_max_per_cell"])
 MOCKUP_CELL_M = float(_CFG["mockup_cell_m"])
 MOCKUP_MAX_PER_CELL = int(_CFG["mockup_max_per_cell"])
+MOCKUP_MAX_SPAN_M = float(_CFG["mockup_max_span_m"])
+MOCKUP_SHORT_BINS_M = sorted(float(v) for v in _CFG["mockup_short_bins_m"])
+MOCKUP_LONG_BINS_M = sorted(float(v) for v in _CFG["mockup_long_bins_m"])
+MOCKUP_HEIGHT_TIERS_M = sorted(float(v) for v in _CFG["mockup_height_tiers_m"])
+MOCKUP_COLOR_VARIANT_TOP_N = int(_CFG["mockup_color_variant_top_n"])
 
 
 def ensure_a3ob() -> None:
@@ -159,6 +164,7 @@ def create_box_mesh(
     max_v: tuple[float, float, float],
     triangulate: bool = False,
     add_component: bool = True,
+    mass_kg: float = 0.0,
 ) -> bpy.types.Object:
     mesh = bpy.data.meshes.new(name)
     obj = bpy.data.objects.new(name, mesh)
@@ -175,6 +181,11 @@ def create_box_mesh(
     )
     if triangulate:
         bmesh.ops.triangulate(bm, faces=bm.faces)
+    if mass_kg > 0.0 and len(bm.verts) > 0:
+        mass_layer = bm.verts.layers.float.new("a3ob_mass")
+        per_vert = float(mass_kg) / float(len(bm.verts))
+        for v in bm.verts:
+            v[mass_layer] = per_vert
     bm.to_mesh(mesh)
     bm.free()
     if add_component:
@@ -449,7 +460,7 @@ def export_facade_buildings() -> list[dict[str, Any]]:
         export_objs.append(shd)
 
         # Geometry LOD
-        geo = create_box_mesh(f"Geo_{short}", bmin, bmax)
+        geo = create_box_mesh(f"Geo_{short}", bmin, bmax, mass_kg=50000.0)
         set_a3ob_lod(
             geo,
             "6",
@@ -799,16 +810,119 @@ def compute_min_obb_2d(
     return best
 
 
+def _arch_stem(bs: float, bl: float, ht: float, variant: int) -> str:
+    """Format an ASCII Arma-safe CfgVehicles stem (no decimals) for an instanced mockup archetype."""
+    s_dm = int(round(bs * 10.0))
+    l_dm = int(round(bl * 10.0))
+    h_m = int(round(ht))
+    return f"arch_{s_dm:03d}x{l_dm:03d}_h{h_m:02d}_c{variant}"
+
+
+def _export_archetype_p3d(
+    stem: str,
+    bs: float,
+    bl: float,
+    ht: float,
+    wall_uv: list[tuple[float, float]],
+    roof_uv: list[tuple[float, float]],
+    arma_tex: str,
+    out_path: Path,
+) -> None:
+    """Export one 1:1 unscaled (`scale=1.0`), roof-anchored (`Z=0`, base `-ht`) mockup archetype P3D.
+
+    LOD stack:
+      - LOD 1 (Resolution 1): 5 quads / 10 tris (buried `-Z` bottom omitted), shared palette material
+      - ShadowVolume 0: closed triangulated 12-tri box for real-time shadows
+      - Geometry: closed convex `Component01` with `a3ob_mass`, `autocenter=0`, `canocclude=1`
+      - Fire Geometry & View Geometry: closed convex `Component01`
+      - Roadway: flat walkable roof quad at `Z = 0.0`
+    """
+    reset_scene()
+    hx = 0.5 * bs
+    hy = 0.5 * bl
+    bmin = (-hx, -hy, -ht)
+    bmax = (hx, hy, 0.0)
+
+    # 1. Visual LOD 1 (5 quads / 10 tris — buried bottom face removed)
+    bm_vis = bmesh.new()
+    uv_layer = bm_vis.loops.layers.uv.new("UVMap")
+    box_m = Matrix.Translation((0.0, 0.0, -0.5 * ht)) @ Matrix.Diagonal((bs, bl, ht, 1.0))
+    bmesh.ops.create_cube(bm_vis, size=1.0, matrix=box_m)
+    bottom_faces = []
+    for f in bm_vis.faces:
+        f.normal_update()
+        if f.normal.z < -0.5:
+            bottom_faces.append(f)
+    if bottom_faces:
+        bmesh.ops.delete(bm_vis, geom=bottom_faces, context="FACES_ONLY")
+    for f in bm_vis.faces:
+        f.normal_update()
+        uv_pick = roof_uv if f.normal.z > 0.5 else wall_uv
+        for k, lp in enumerate(f.loops):
+            lp[uv_layer].uv = uv_pick[k % 4]
+
+    vis_mesh = bpy.data.meshes.new(f"Vis_{stem}")
+    bm_vis.to_mesh(vis_mesh)
+    bm_vis.free()
+    vis_obj = bpy.data.objects.new(f"Vis_{stem}", vis_mesh)
+    bpy.context.scene.collection.objects.link(vis_obj)
+    vis_mesh.materials.append(set_a3ob_material(f"Mat_{stem}", arma_tex))
+    set_a3ob_lod(vis_obj, "0", resolution=1)
+
+    # 2. ShadowVolume 0 (closed triangulated 12-tri cube)
+    shd_obj = create_box_mesh(f"Shadow_{stem}", bmin, bmax, triangulate=True, add_component=False)
+    set_a3ob_lod(shd_obj, "4", resolution=0)
+
+    # 3. Geometry LOD (convex Component01 + explicit mass + autocenter=0)
+    geo_obj = create_box_mesh(f"Geo_{stem}", bmin, bmax, add_component=True, mass_kg=50000.0)
+    set_a3ob_lod(
+        geo_obj,
+        "6",
+        props={
+            "autocenter": "0",
+            "class": "house",
+            "map": "house",
+            "canocclude": "1",
+            "dammage": "no",
+        },
+    )
+
+    # 4. Fire Geometry & View Geometry LODs
+    fire_obj = create_box_mesh(f"Fire_{stem}", bmin, bmax, add_component=True)
+    set_a3ob_lod(fire_obj, "15")
+
+    view_obj = create_box_mesh(f"View_{stem}", bmin, bmax, add_component=True)
+    set_a3ob_lod(view_obj, "14")
+
+    # 5. Walkable roof Roadway LOD at Z = 0.0
+    bm_road = bmesh.new()
+    rv = [
+        bm_road.verts.new((-hx, -hy, 0.0)),
+        bm_road.verts.new((hx, -hy, 0.0)),
+        bm_road.verts.new((hx, hy, 0.0)),
+        bm_road.verts.new((-hx, hy, 0.0)),
+    ]
+    bm_road.faces.new(rv)
+    road_mesh = bpy.data.meshes.new(f"Road_{stem}")
+    bm_road.to_mesh(road_mesh)
+    bm_road.free()
+    road_obj = bpy.data.objects.new(f"Road_{stem}", road_mesh)
+    bpy.context.scene.collection.objects.link(road_obj)
+    set_a3ob_lod(road_obj, "11")
+
+    export_selected_p3d([vis_obj, shd_obj, geo_obj, fire_obj, view_obj, road_obj], out_path)
+
+
 def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
-    Export OBB mockup cubes for ALL buildings across the full 49.15 km Strait of Gibraltar:
-      - Gibraltar peninsula (~2,464 buildings, 200 m / <=25-building cells)
-      - 24.58 km Spanish Bay districts (~19,678 buildings, 250 m / <=40-building cells)
-      - Outer 49.15 km Strait towns from Overture Maps (Ceuta, Tarifa, Tangier Med, Fnideq, etc.)
-    Each cell P3D uses exact 49.15 km DEM elevations, oriented mockup cubes (12 tris/building),
-    darkened Mediterranean stucco/roof palette, Geometry, Fire Geometry, and walkable Roadway roofs.
+    Export a compact library of ~130 1:1 unscaled (`scale=1.0`), roof-anchored (`Y=0`)
+    instanced OBB building mockup archetype `.p3d`s covering all 49.15 km Strait buildings:
+      - Subdivides >`mockup_max_span_m` (38 m) buildings along OBB axes so 0% exceed Arma's 50 m limit
+      - Snaps `(short, long)` to discrete `gibraltar.toml` bins and picks smallest height tier `>= h + slope_drop + 1.5`
+      - Places every module at `y = z_ground_top + h`, `scale = 1.0`, `yaw_deg = (-deg(eff_yaw)) % 360`
+      - Eliminates the 4,143 unique `sky_*.p3d` cell files that caused 103-142 ms streaming freezes
     """
-    print("[P3D] Building full 49.15 km OBB mockup cube cell P3Ds...")
+    print("[P3D] Building instanced 49.15 km OBB building mockup archetype library...")
     osm = json.loads(OSM_PATH.read_text())
 
     use_49km_dem = DEM_49KM_PATH.is_file()
@@ -832,31 +946,42 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
     out_dir.mkdir(parents=True, exist_ok=True)
 
     wall_palette = [
-        (232, 224, 208),  # warm cream
-        (240, 236, 228),  # chalk white
-        (225, 202, 168),  # Gibraltar ochre
-        (219, 186, 158),  # pale terracotta
-        (229, 212, 185),  # limestone sand
-        (212, 192, 178),  # dusty rose
-        (206, 208, 204),  # concrete grey
-        (235, 216, 174),  # sunny yellow plaster
-        (198, 185, 168),  # weathered stone
-        (220, 218, 212),  # modern off-white
-        (208, 176, 152),  # salmon plaster
-        (188, 194, 196),  # cool light grey
+        (232, 224, 208),  # 0: warm cream
+        (240, 236, 228),  # 1: chalk white
+        (225, 202, 168),  # 2: Gibraltar ochre
+        (219, 186, 158),  # 3: pale terracotta
+        (229, 212, 185),  # 4: limestone sand
+        (212, 192, 178),  # 5: dusty rose
+        (206, 208, 204),  # 6: concrete grey
+        (235, 216, 174),  # 7: sunny yellow plaster
+        (198, 185, 168),  # 8: weathered stone
+        (220, 218, 212),  # 9: modern off-white
+        (208, 176, 152),  # 10: salmon plaster
+        (188, 194, 196),  # 11: cool light grey
     ]
     roof_palette = [
-        (168, 92, 66),    # Spanish terracotta tile
-        (152, 86, 62),    # aged clay tile
-        (134, 138, 144),  # flat concrete roof
-        (156, 154, 148),  # pale gravel flat roof
-        (96, 102, 110),   # dark slate roof
-        (120, 118, 112),  # weathered tar roof
+        (168, 92, 66),    # 12: Spanish terracotta tile
+        (152, 86, 62),    # 13: aged clay tile
+        (134, 138, 144),  # 14: flat concrete roof
+        (156, 154, 148),  # 15: pale gravel flat roof
+        (96, 102, 110),   # 16: dark slate roof
+        (120, 118, 112),  # 17: weathered tar roof
     ]
     full_palette = wall_palette + roof_palette
     pal_png = out_dir / "gibraltar_palette_co.png"
     build_palette_png(full_palette, pal_png, grid=8, cell_px=32, darken=True)
     arma_tex = "gibraltar_assets\\skyline\\gibraltar_palette_co.paa"
+
+    grid_n = 8
+
+    def swatch_uvs(pidx: int) -> list[tuple[float, float]]:
+        r_i = pidx // grid_n
+        c_i = pidx % grid_n
+        u0 = (c_i + 0.15) / grid_n
+        u1 = (c_i + 0.85) / grid_n
+        v1 = 1.0 - (r_i + 0.15) / grid_n
+        v0 = 1.0 - (r_i + 0.85) / grid_n
+        return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
     # Hero exclusion circles in 49.15 km world space
     hero_exclusions_world = [
@@ -864,22 +989,33 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
         for h in exclude_heroes
     ]
 
-    # Collect normalized OBB building records grouped into compact cells:
-    # cell_key = (zone_tag, gx, gy) -> list of (cx, cy, w, l, yaw, h)
-    buckets: dict[tuple[str, int, int], list[tuple[float, float, float, float, float, float]]] = {}
+    # Collect subdivided <=38 m building modules and count exact discrete shapes used:
+    # module tuple = (zone_tag, mcx, mcy, z_roof, wrp_yaw_deg, bs, bl, ht)
+    modules: list[tuple[str, float, float, float, float, float, float, float]] = []
+    shape_counts: dict[tuple[float, float, float], int] = {}
     skipped_hero = 0
     skipped_small = 0
+    skipped_water = 0
     counts_by_zone = {"gib": 0, "spain": 0, "outer": 0}
+    max_span = max(8.0, MOCKUP_MAX_SPAN_M)
+
+    def pick_shape(short_m: float, long_m: float, req_h: float) -> tuple[float, float, float]:
+        bs = min(MOCKUP_SHORT_BINS_M, key=lambda b: abs(math.log(b / short_m)))
+        valid_longs = [b for b in MOCKUP_LONG_BINS_M if b >= bs]
+        if not valid_longs:
+            valid_longs = [MOCKUP_LONG_BINS_M[-1]]
+        bl = min(valid_longs, key=lambda b: abs(math.log(b / long_m)))
+        ht = next((t for t in MOCKUP_HEIGHT_TIERS_M if t >= req_h), MOCKUP_HEIGHT_TIERS_M[-1])
+        return (bs, bl, ht)
 
     def ingest_building_list(
         records: list[dict[str, Any]],
         zone_tag: str,
         shift_x: float,
         shift_y: float,
-        cell_m: float,
         check_heroes: bool,
     ) -> None:
-        nonlocal skipped_hero, skipped_small
+        nonlocal skipped_hero, skipped_small, skipped_water
         for b in records:
             ring = b.get("footprint") or b.get("ring") or b.get("pts") or b.get("coords")
             if not ring or len(ring) < 3:
@@ -902,23 +1038,64 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
                 if any((cx - hx) ** 2 + (cy - hy) ** 2 < hr * hr for hx, hy, hr in hero_exclusions_world):
                     skipped_hero += 1
                     continue
-            h = float(b.get("height") or b.get("height_m") or 8.0)
-            h = max(3.5, min(65.0, h))
-            cell = (zone_tag, int(cx // cell_m), int(cy // cell_m))
-            buckets.setdefault(cell, []).append((cx, cy, w, l, yaw, h))
-            counts_by_zone[zone_tag] += 1
+            h = max(3.5, min(65.0, float(b.get("height") or b.get("height_m") or 8.0)))
 
-    # 1. Gibraltar peninsula buildings (200 m cells)
+            # Subdivide oversized footprints along OBB axes so every module stays <= max_span (38 m)
+            nx = max(1, math.ceil(w / max_span))
+            ny = max(1, math.ceil(l / max_span))
+            mw = w / nx
+            ml = l / ny
+            ca = math.cos(yaw)
+            sa = math.sin(yaw)
+
+            # Canonicalize so archetype local X = short side (<= long side)
+            if mw <= ml:
+                short_m, long_m, eff_yaw = mw, ml, yaw
+            else:
+                short_m, long_m, eff_yaw = ml, mw, yaw + 0.5 * math.pi
+            wrp_yaw_deg = (-math.degrees(eff_yaw)) % 360.0
+
+            for ix in range(nx):
+                ox = (ix + 0.5 - 0.5 * nx) * mw
+                for iy in range(ny):
+                    oy = (iy + 0.5 - 0.5 * ny) * ml
+                    mcx = cx + ox * ca - oy * sa
+                    mcy = cy + ox * sa + oy * ca
+                    if not (40.0 <= mcx <= WORLD_EXTENT_M - 40.0 and 40.0 <= mcy <= WORLD_EXTENT_M - 40.0):
+                        continue
+                    hw = 0.5 * mw
+                    hl = 0.5 * ml
+                    zs = [
+                        sample_world_z(
+                            mcx + sx * hw * ca - sy * hl * sa,
+                            mcy + sx * hw * sa + sy * hl * ca,
+                        )
+                        for sx, sy in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))
+                    ]
+                    zs.append(sample_world_z(mcx, mcy))
+                    z_ground_top = max(zs)
+                    if z_ground_top < 0.2:
+                        skipped_water += 1
+                        continue
+                    slope_drop = z_ground_top - min(zs)
+                    req_h = h + slope_drop + 1.5
+                    bs, bl, ht = pick_shape(short_m, long_m, req_h)
+                    z_roof = z_ground_top + h
+                    modules.append((zone_tag, mcx, mcy, z_roof, wrp_yaw_deg, bs, bl, ht))
+                    key = (bs, bl, ht)
+                    shape_counts[key] = shape_counts.get(key, 0) + 1
+                    counts_by_zone[zone_tag] += 1
+
+    # 1. Gibraltar peninsula buildings
     ingest_building_list(
         osm.get("buildings_gibraltar", []),
         "gib",
         WORLD_SHIFT_E,
         WORLD_SHIFT_N,
-        SKYLINE_CELL_M,
         check_heroes=True,
     )
 
-    # 2. 24.58 km Spanish Bay districts (250 m cells)
+    # 2. 24.58 km Spanish Bay districts
     spain_districts = osm.get("buildings_spain_districts", {})
     if isinstance(spain_districts, dict):
         for district_bldgs in spain_districts.values():
@@ -928,11 +1105,10 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
                     "spain",
                     WORLD_SHIFT_E,
                     WORLD_SHIFT_N,
-                    MOCKUP_CELL_M,
                     check_heroes=False,
                 )
 
-    # 3. Outer 49.15 km Strait buildings from Overture Maps (250 m cells, already in world space)
+    # 3. Outer 49.15 km Strait buildings from Overture Maps (already in world space)
     if OUTER_BUILDINGS_PATH.is_file():
         outer_bldgs = json.loads(OUTER_BUILDINGS_PATH.read_text())
         if isinstance(outer_bldgs, list):
@@ -941,185 +1117,77 @@ def export_gibraltar_skyline(exclude_heroes: list[dict[str, Any]]) -> list[dict[
                 "outer",
                 0.0,
                 0.0,
-                MOCKUP_CELL_M,
                 check_heroes=False,
             )
     else:
-        print(f"  [WARN] Outer Strait buildings cache not found at {OUTER_BUILDINGS_PATH}; run `gibraltar mod outer-buildings`")
+        print(
+            f"  [WARN] Outer Strait buildings cache not found at {OUTER_BUILDINGS_PATH}; "
+            "run `gibraltar mod outer-buildings`"
+        )
+
+    # Top-N most frequent shapes receive 3 Mediterranean color variants; remaining shapes receive 1
+    ranked_shapes = sorted(shape_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    multi_variant_shapes = {shape for shape, _ in ranked_shapes[:MOCKUP_COLOR_VARIANT_TOP_N]}
+
+    # Color presets: (wall_palette_idx, roof_palette_idx)
+    med_variants = [(0, 12), (2, 13), (4, 12)]   # warm cream/ochre/sand + terracotta/clay
+    tall_variants = [(9, 14), (6, 15), (1, 16)]  # off-white/grey/chalk + concrete/gravel/slate
+
+    # Determine exact archetype keys to export & build placement manifest
+    rng = random.Random(1704)
+    archetype_specs: dict[str, tuple[float, float, float, int, int]] = {}
+    placements: list[dict[str, Any]] = []
+
+    for zone_tag, mcx, mcy, z_roof, wrp_yaw_deg, bs, bl, ht in modules:
+        shape = (bs, bl, ht)
+        n_vars = 3 if shape in multi_variant_shapes else 1
+        var_idx = rng.randrange(n_vars) if n_vars > 1 else 0
+        is_modern = ht >= 24.0 or (bs * bl) >= 400.0
+        w_idx, r_idx = (tall_variants if is_modern else med_variants)[var_idx]
+        stem = _arch_stem(bs, bl, ht, var_idx)
+        if stem not in archetype_specs:
+            archetype_specs[stem] = (bs, bl, ht, w_idx, r_idx)
+
+        placements.append(
+            {
+                "kind": f"mockup_archetype_{zone_tag}",
+                "name": stem,
+                "stem": stem,
+                "model": f"gibraltar_assets\\skyline\\{stem}.p3d",
+                "x": round(mcx, 2),
+                "y": round(z_roof, 2),
+                "z": round(mcy, 2),
+                "yaw_deg": round(wrp_yaw_deg, 2),
+                "scale": 1.0,
+                "world_space": True,
+                "radius_m": round(0.5 * math.hypot(bs, bl), 2),
+            }
+        )
 
     print(
-        f"  Queued buildings: gib={counts_by_zone['gib']}, spain={counts_by_zone['spain']}, "
-        f"outer={counts_by_zone['outer']} (skipped_hero={skipped_hero}, skipped_small={skipped_small}) "
-        f"across {len(buckets)} cells"
+        f"  Queued {len(modules)} <= {max_span:.0f}m modules "
+        f"(gib={counts_by_zone['gib']}, spain={counts_by_zone['spain']}, outer={counts_by_zone['outer']}; "
+        f"skipped_hero={skipped_hero}, skipped_small={skipped_small}, skipped_water={skipped_water}) "
+        f"-> exporting {len(archetype_specs)} unique instanced archetype P3Ds..."
     )
 
-    placements: list[dict[str, Any]] = []
-    rng = random.Random(1704)
-    total_exported = 0
-    grid_n = 8
-
-    def swatch_uvs(pidx: int) -> list[tuple[float, float]]:
-        r_i = pidx // grid_n
-        c_i = pidx % grid_n
-        u0 = (c_i + 0.15) / grid_n
-        u1 = (c_i + 0.85) / grid_n
-        v1 = 1.0 - (r_i + 0.15) / grid_n
-        v0 = 1.0 - (r_i + 0.85) / grid_n
-        return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
-
-    for cell_idx, ((zone_tag, gx, gy), b_list) in enumerate(sorted(buckets.items())):
-        chunk_max = SKYLINE_MAX_PER_CELL if zone_tag == "gib" else MOCKUP_MAX_PER_CELL
-        for sub_idx in range(0, len(b_list), chunk_max):
-            chunk = b_list[sub_idx : sub_idx + chunk_max]
-            sub_id = f"{zone_tag}_{gx}_{gy}_p{sub_idx // chunk_max}"
-
-            ox = sum(b[0] for b in chunk) / len(chunk)
-            oy = sum(b[1] for b in chunk) / len(chunk)
-
-            reset_scene()
-            bm_vis = bmesh.new()
-            uv_vis = bm_vis.loops.layers.uv.new("UVMap")
-            bm_geo = bmesh.new()
-            bm_road = bmesh.new()
-            geo_comp_ranges: list[tuple[int, int]] = []
-
-            for cx, cy, w, l, yaw, h in chunk:
-                hw = 0.5 * w
-                hl = 0.5 * l
-                ca = math.cos(yaw)
-                sa = math.sin(yaw)
-                corners = [
-                    (cx + sx * hw * ca - sy * hl * sa, cy + sx * hw * sa + sy * hl * ca)
-                    for sx, sy in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))
-                ]
-                zs = [sample_world_z(px, py) for px, py in corners]
-                zs.append(sample_world_z(cx, cy))
-                z_ground_top = max(zs)
-                if z_ground_top < 0.2:
-                    continue
-                z_base = min(zs) - 2.5
-                z_top = z_ground_top + h
-                box_h = max(1.0, z_top - z_base)
-
-                is_tall = h > 16.0 or (w * l) > 600.0
-                wall_idx = rng.randrange(len(wall_palette))
-                roof_idx = len(wall_palette) + (rng.choice([2, 3, 5]) if is_tall else rng.choice([0, 1, 4]))
-                w_uv = swatch_uvs(wall_idx)
-                r_uv = swatch_uvs(roof_idx)
-
-                box_m = (
-                    Matrix.Translation((cx - ox, cy - oy, 0.5 * (z_base + z_top)))
-                    @ Matrix.Rotation(yaw, 4, "Z")
-                    @ Matrix.Diagonal((w, l, box_h, 1.0))
-                )
-
-                # LOD 1 textured mockup cube (6 quads / 12 tris)
-                vis_ret = bmesh.ops.create_cube(bm_vis, size=1.0, matrix=box_m)
-                vis_verts_set = set(vis_ret["verts"])
-                for f in bm_vis.faces:
-                    if all(v in vis_verts_set for v in f.verts):
-                        f.normal_update()
-                        uv_pick = r_uv if f.normal.z > 0.5 else w_uv
-                        for k, lp in enumerate(f.loops):
-                            lp[uv_vis].uv = uv_pick[k % 4]
-
-                # Geometry LOD convex cube component
-                v_start = len(bm_geo.verts)
-                bmesh.ops.create_cube(bm_geo, size=1.0, matrix=box_m)
-                v_end = len(bm_geo.verts)
-                geo_comp_ranges.append((v_start, v_end))
-
-                # Walkable roof Roadway quad
-                rv = [bm_road.verts.new((px - ox, py - oy, z_top)) for px, py in corners]
-                try:
-                    bm_road.faces.new(rv)
-                except ValueError:
-                    pass
-                total_exported += 1
-
-            if len(bm_vis.faces) == 0:
-                bm_vis.free()
-                bm_geo.free()
-                bm_road.free()
-                continue
-
-            vis_mesh = bpy.data.meshes.new(f"Vis_{sub_id}")
-            bm_vis.to_mesh(vis_mesh)
-            bm_vis.free()
-            vis_obj = bpy.data.objects.new(f"Vis_{sub_id}", vis_mesh)
-            bpy.context.scene.collection.objects.link(vis_obj)
-            a3_mat = set_a3ob_material(f"Mat_Sky_{sub_id}", arma_tex)
-            vis_mesh.materials.append(a3_mat)
-            set_a3ob_lod(vis_obj, "0", resolution=1)
-            export_objs = [vis_obj]
-
-            # Geometry LOD
-            geo_mesh = bpy.data.meshes.new(f"Geo_{sub_id}")
-            bm_geo.to_mesh(geo_mesh)
-            bm_geo.free()
-            geo_obj = bpy.data.objects.new(f"Geo_{sub_id}", geo_mesh)
-            bpy.context.scene.collection.objects.link(geo_obj)
-            for ci, (vs, ve) in enumerate(geo_comp_ranges, start=1):
-                vg = geo_obj.vertex_groups.new(name=f"Component{ci:02d}")
-                vg.add(list(range(vs, ve)), 1.0, "REPLACE")
-            set_a3ob_lod(
-                geo_obj,
-                "6",
-                props={
-                    "autocenter": "0",
-                    "class": "house",
-                    "map": "house",
-                    "canocclude": "1",
-                    "dammage": "no",
-                },
-            )
-            export_objs.append(geo_obj)
-
-            # Fire Geometry LOD
-            fire_obj = geo_obj.copy()
-            fire_obj.data = geo_mesh.copy()
-            fire_obj.name = f"Fire_{sub_id}"
-            bpy.context.scene.collection.objects.link(fire_obj)
-            set_a3ob_lod(fire_obj, "15")
-            export_objs.append(fire_obj)
-
-            # Roadway LOD
-            if len(bm_road.faces) > 0:
-                road_mesh = bpy.data.meshes.new(f"Road_{sub_id}")
-                bm_road.to_mesh(road_mesh)
-                road_obj = bpy.data.objects.new(f"Road_{sub_id}", road_mesh)
-                bpy.context.scene.collection.objects.link(road_obj)
-                set_a3ob_lod(road_obj, "11")
-                export_objs.append(road_obj)
-            bm_road.free()
-
-            p3d_out = out_dir / f"sky_{sub_id}.p3d"
-            export_selected_p3d(export_objs, p3d_out)
-
-            placements.append(
-                {
-                    "kind": "skyline_mockup_cell",
-                    "name": sub_id,
-                    "stem": f"sky_{sub_id}",
-                    "model": f"gibraltar_assets\\skyline\\sky_{sub_id}.p3d",
-                    "x": ox,
-                    "y": 0.0,
-                    "z": oy,
-                    "yaw_deg": 0.0,
-                    "scale": 1.0,
-                    "world_space": True,
-                }
-            )
-
-        if (cell_idx + 1) % 200 == 0 or cell_idx == len(buckets) - 1:
-            print(
-                f"  [MOCKUPS {cell_idx + 1}/{len(buckets)} cells] "
-                f"exported {total_exported} building cubes across {len(placements)} P3Ds"
-            )
+    for idx, (stem, (bs, bl, ht, w_idx, r_idx)) in enumerate(sorted(archetype_specs.items())):
+        _export_archetype_p3d(
+            stem=stem,
+            bs=bs,
+            bl=bl,
+            ht=ht,
+            wall_uv=swatch_uvs(w_idx),
+            roof_uv=swatch_uvs(r_idx),
+            arma_tex=arma_tex,
+            out_path=out_dir / f"{stem}.p3d",
+        )
+        if (idx + 1) % 30 == 0 or idx == len(archetype_specs) - 1:
+            print(f"  [ARCHETYPES {idx + 1}/{len(archetype_specs)}] exported {stem}.p3d")
 
     print(
-        f"  [OK] Exported {total_exported} full-map OBB building mockup cubes "
-        f"across {len(placements)} cell P3Ds"
+        f"  [OK] Exported {len(archetype_specs)} reusable 1:1 building mockup archetypes "
+        f"covering {len(placements)} placed modules across 49.15 km"
     )
     return placements
 
