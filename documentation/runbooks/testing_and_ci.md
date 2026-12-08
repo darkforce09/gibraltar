@@ -33,8 +33,31 @@ CARGO_BUILD_JOBS=4 cargo xtask code-map
 
 ## Pre-Commit Hook
 
-Install the local `.git/hooks/pre-commit` guard (runs `fmt`, `laws`, and `code-map`):
+Install the local `.git/hooks/pre-commit` guard (runs the 3 fast checks: `fmt`, `laws`, and `code-map`):
 
 ```bash
 CARGO_BUILD_JOBS=4 cargo xtask install-hooks
 ```
+
+## GitHub Actions CI & Remote Verification
+
+Canonical public repository: `darkforce09/gibraltar`. [`.github/workflows/ci.yml`](/.github/workflows/ci.yml) triggers on `push` to `main` and `pull_request` across **`ubuntu-24.04`** and **`windows-2022`** (Rust `1.100.0`, `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4`) in fail-fast order: `fmt` → `laws` → `code-map` → `clippy` → `test`.
+
+After pushing, always confirm **both** OS matrix legs complete green (requires `gh` OAuth `'repo'` and `'workflow'` scopes):
+
+```bash
+gh run list --repo darkforce09/gibraltar --limit 3
+gh run watch --repo darkforce09/gibraltar
+# Inspect failure logs if any leg fails:
+gh run view <run-id> --repo darkforce09/gibraltar --log-failed
+```
+
+## Collaborator Onboarding Quickstart
+
+1. Clone `https://github.com/darkforce09/gibraltar.git` and install Rust `1.100.0` (auto-selected by [`/rust-toolchain.toml`](/rust-toolchain.toml)).
+2. Copy [`/.env.example`](/.env.example) to `.env` (`chmod 600 .env`) and configure any local binary overrides or `CESIUM_ION_TOKEN`.
+3. Install the git hook and run the full local gate:
+   ```bash
+   CARGO_BUILD_JOBS=4 cargo xtask install-hooks
+   CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4 cargo xtask check all
+   ```

@@ -29,6 +29,7 @@ Every pull request and commit must pass `cargo xtask check all` cleanly:
 - **Bounded parallelism**: Always run Cargo with `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4` (automatically enforced by `cargo xtask`). Never launch two concurrent Cargo builds in the same workspace.
 - **Repo-contained scratch**: Never write scratch or test temp files to `/tmp` or `~`. Use `.gibraltar/tmp/` for automated test/runtime scratch and `.workstation/` for local experiments and benchmark reports.
 - **Secrets**: Never read, print, log, or commit `.env`.
+- **Locked terrain & scene guardrails**: Never silently downgrade the locked **`16384 × 16384 @ 3.0 m`** (49.15 km Strait) terrain grid specification, and never call `bpy.ops.wm.read_factory_settings(use_empty=True)` in Blender scripts. See [`/documentation/reference/decisions_and_benchmarks.md`](/documentation/reference/decisions_and_benchmarks.md) for locked choices.
 
 ## 4. Verification Commands
 
@@ -38,11 +39,14 @@ CARGO_BUILD_JOBS=4 cargo xtask code-map
 CARGO_BUILD_JOBS=4 cargo xtask install-hooks
 ```
 
-## 5. Documentation Map
+## 5. Workspace Agent Skills & Documentation Map
+
+Project-specific Antigravity skills live under [`.agents/skills/`](/.agents/skills) (progressive disclosure, zero `.py` files): `arma3-mod-build-and-launch`, `arma3-workshop-publish`, `google-3d-tiles-and-gers-registry`, `cgal-ksr-and-stage3-facades`, `blender-5-gibraltar-authoring`, `gibraltar-rust-governance`, and `github-release-and-ci`.
 
 - [`/README.md`](/README.md) — Project overview and quickstart
 - [`/ROADMAP.md`](/ROADMAP.md) — Milestones and active roadmap
 - [`/documentation/README.md`](/documentation/README.md) — Documentation hub
 - [`/documentation/standards/README.md`](/documentation/standards/README.md) — Engineering standards & laws
-- [`/documentation/architecture/README.md`](/documentation/architecture/README.md) — Workspace & pipeline architecture + auto-generated code map
+- [`/documentation/architecture/README.md`](/documentation/architecture/README.md) — Workspace, pipeline, coordinate contract, and auto-generated code map
 - [`/documentation/runbooks/README.md`](/documentation/runbooks/README.md) — Setup, terrain build, Blender authoring, and CI runbooks
+- [`/documentation/reference/README.md`](/documentation/reference/README.md) — CLI/tool commands, master bug catalog, locked decisions, and benchmarks

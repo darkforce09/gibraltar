@@ -2,7 +2,7 @@
 
 # Pipeline Architecture
 
-All pipeline stages share a single projected coordinate system: **ETRS89 / UTM Zone 30N (`EPSG:25830`)** with declarative configuration in [`/gibraltar.toml`](/gibraltar.toml).
+All pipeline stages share a single projected coordinate system: **ETRS89 / UTM Zone 30N (`EPSG:25830`)** with declarative configuration in [`/gibraltar.toml`](/gibraltar.toml). See [`/documentation/architecture/coordinate_systems_and_transforms.md`](/documentation/architecture/coordinate_systems_and_transforms.md) for the complete geoid, DEM layout, `ImageryTiler`, and GLB/P3D transform contract.
 
 ## Coordinate Frames
 
@@ -20,7 +20,7 @@ All pipeline stages share a single projected coordinate system: **ETRS89 / UTM Z
    - `gibraltar_spatial::dem` decodes IGN MDT05 WCS (or local MDT02 2 m) GeoTIFFs, bicubically resamples to `8192 × 8192`, applies slope-preserving smoothing, flood-fills the 2026 OSM coastline for reclamation lift, and grades the airport runway deck to `+7.5 m` for dry Kingsway Tunnel clearance.
    - `gibraltar_ingest::rasters` + `gibraltar_arma::imagery` reproject outer z16 & HD z19 Esri mosaics to `EPSG:25830`.
 2. **Phase 1 — Google 3D Tiles (`gibraltar tiles fetch`)**:
-   - `gibraltar_cesium` + `gibraltar_spatial::glb` + `gibraltar_pipeline::world` (`bevy_ecs`) traverse Cesium ion Asset `2275207`, transform tiles from WGS84 ECEF (`EPSG:4978`) + EGM96 geoid to local `EPSG:25830`, and pack native-resolution `512 m` Blender chunks.
+   - `gibraltar_cesium` + `gibraltar_spatial::glb` + `gibraltar_pipeline::world` (`bevy_ecs`) traverse Cesium ion Asset `2275207`, transform tiles from WGS84 ECEF (`EPSG:4978`) + **NGA EGM2008 5×5 bilinear geoid grid** (`2.56 m` Bay tilt) to local `EPSG:25830`, and pack native-resolution `512 m` `16×8` (`256×512`) `4K` single-atlas Blender chunks.
 3. **Phase 2 — GERS Entity Registry (`gibraltar entities conflate`)**:
    - `gibraltar_ingest` + `gibraltar_pipeline::entities` (`bevy_ecs`) perform 3-tier conflation (Overture Maps GERS → Tier-1 OSM ID join / Tier-2 R*-tree IoU → Tier-3 fallback + MS Buildings recovery) and persist to `data/gibraltar_world.db` (`gibraltar_db`).
 4. **Phase 3 — Architectural Reconstruction & Decomposition (`gibraltar buildings ...`, `gibraltar scene decompose`)**:

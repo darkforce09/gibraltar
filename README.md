@@ -42,6 +42,9 @@ CARGO_BUILD_JOBS=4 cargo run --locked -p gibraltar_cli -- --help
 ## Documentation & Governance
 
 - Contributor & agent rules: [`/AGENTS.md`](/AGENTS.md)
+- Workspace agent skills: [`/.agents/skills/`](/.agents/skills) (7 domain skills covering Arma 3 builds, Workshop publishing, Cesium/GERS, CGAL KSR & facades, Blender 5.2, Rust governance, and GitHub CI)
 - Roadmap & milestone status: [`/ROADMAP.md`](/ROADMAP.md)
 - Setup & build runbooks: [`/documentation/runbooks/README.md`](/documentation/runbooks/README.md)
+- Commands, bug catalog, decisions & benchmarks: [`/documentation/reference/README.md`](/documentation/reference/README.md)
+- Coordinate & transform contract: [`/documentation/architecture/coordinate_systems_and_transforms.md`](/documentation/architecture/coordinate_systems_and_transforms.md)
 - Auto-generated Rust code map: [`/documentation/architecture/code_map.md`](/documentation/architecture/code_map.md)
