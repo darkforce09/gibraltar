@@ -100,6 +100,12 @@ Measured live on Linux `GE-Proton11-7-arma` (`arma3_x64.exe`, RTX 3070, `1538×7
 | Algeciras → Rock (`120 m` AGL) | `402.5` · `48.4 FPS` | `389.3` · `47.6 FPS` | Steady |
 | Ceuta Outer Mockups (`120 m` AGL) | `402.9` · `64.6 FPS` | `348.5` · `64.5 FPS` | Steady (`0` hitches) |
 
+- **Zero-Hitch Movement Proof on Full `49.15 km` (`16384² @ 3.0 m`, `lx = 1024`, `cell = 48.0 m`) at Ultra `TG = 2.6` (`arma3profiling_x64.exe`):** Switching `data/layers/p_*.rvmat` `TexGen0/1/2` from `uvSource = "worldPos"` to `uvSource = "tex"` (keeping `gibraltar.wrp`, `.paa`, `config.bin`, and `roads.*` byte-identical) reduced `Landscape::PrepareGroundClutter` (`lPGCl`) **`256×`** (`128.26 ms → 0.50 ms`) and `160 × tccci` / `lDGCJ` CPU time **`435×`** (`1,988.79 ms → 4.57 ms`), delivering **`0` spikes (`> 33 ms`)** across all 6 uncached corridors (`VD 3800 / OVD 2500`):
+  - Hills `20 m` (`80 m/s`): **`430.0 FPS`**, `p99 5.0 ms`, `max 10.0 ms`, `0` spikes (was `304 FPS`, `max 156 ms`, `11` spikes).
+  - Hills `120 m` (`80 m/s`): **`452.2 FPS`**, `p99 3.0 ms`, `max 10.0 ms`, `0` spikes (was `366 FPS`, `max 107 ms`, `10` spikes).
+  - Bay Water `120 m` (`80 m/s`): **`442.9 FPS`**, `p99 3.0 ms`, `max 7.0 ms`, `0` spikes (was `366 FPS`, `max 84 ms`, `10` spikes).
+  - La Línea → Gibraltar (`25 / 80 / 200 m/s`): **`278 / 318 / 325 FPS`**, `p99 8 / 5 / 5 ms`, `max 28 / 19 / 16 ms`, `0` spikes.
+
 ---
 
 ## 3. Known Open Gaps & Tracked Follow-Ups

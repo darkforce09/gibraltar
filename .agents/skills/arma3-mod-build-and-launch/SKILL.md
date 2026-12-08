@@ -84,6 +84,7 @@ Never violate or silently relax these constraints:
   - Every custom building P3D needs a matching `Land_<p3d_stem>` class in `gibraltar_assets/config.cpp` (deduplicated per unique model stem) to avoid `house, config class missing` RPT spam.
 - **Draw-Call, Span & Streaming Discipline**:
   - Keep every static building model span `<= 38 m` (well under Arma 3's `50 m` visibility/culling/PhysX threshold) and share a compact catalog of `~128` instanced `6-LOD` archetypes (`LOD 1`, `ShadowVolume 0`, `Geometry` + `a3ob_mass`, `Fire`, `View`, `Roadway`) referencing one shared `gibraltar_palette_co.paa` (`52 MB` `gibraltar_assets.pbo`, `0.39 s` `rubin` binarization).
+  - **Layer RVMAT `TexGen` Invariant (`Zero-Hitch lPGCl`):** In `data/layers/p_*.rvmat`, reserve `uvSource = "worldPos"` strictly for `TexGen3` (`Stage0` satmap) and `TexGen4` (`Stage1` mask). Always use `uvSource = "tex"` on `TexGen0` (`Stage2` CDT), `TexGen1` (`Stage3/5/7/9` `*_nopx.paa`), and `TexGen2` (`Stage4/6/8/10` `*_co.paa`) — putting `worldPos` on `TexGen0` triggers a `250×–435×` slower `lPGCl` / `lDGCJ` (`tccci`) CPU stall at every `LandGrid` cell boundary (`60–189 ms` spikes).
   - Under Linux Proton, pass external mods outside `$ARMA3` in `-mod=` using Windows `Z:\...` backslash paths (Unix `/...` paths are silently ignored by `arma3_x64.exe`).
 
 ## 3. Live Arma 3 Linux/Proton Launch & RPT Verification
