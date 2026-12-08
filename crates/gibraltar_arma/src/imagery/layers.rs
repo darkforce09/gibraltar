@@ -200,11 +200,29 @@ class TexGen4 {{\n\
 \t}};\n\
 }};\n\
 class TexGen0 {{\n\
-\tuvSource=\"worldPos\";\n\
+\tuvSource=\"tex\";\n\
 \tclass uvTransform {{\n\
-\t\taside[]={{0.250000,0,0}};\n\
-\t\tup[]={{0,0,0.250000}};\n\
-\t\tdir[]={{0,-0.250000,0}};\n\
+\t\taside[]={{1,0,0}};\n\
+\t\tup[]={{0,1,0}};\n\
+\t\tdir[]={{0,0,1}};\n\
+\t\tpos[]={{0,0,0}};\n\
+\t}};\n\
+}};\n\
+class TexGen1 {{\n\
+\tuvSource=\"tex\";\n\
+\tclass uvTransform {{\n\
+\t\taside[]={{5,0,0}};\n\
+\t\tup[]={{0,5,0}};\n\
+\t\tdir[]={{0,0,0}};\n\
+\t\tpos[]={{0,0,0}};\n\
+\t}};\n\
+}};\n\
+class TexGen2 {{\n\
+\tuvSource=\"tex\";\n\
+\tclass uvTransform {{\n\
+\t\taside[]={{5,0,0}};\n\
+\t\tup[]={{0,5,0}};\n\
+\t\tdir[]={{0,0,0}};\n\
 \t\tpos[]={{0,0,0}};\n\
 \t}};\n\
 }};\n\
@@ -214,35 +232,35 @@ class Stage2 {{\n\
 }};\n\
 class Stage3 {{\n\
 \ttexture=\"a3\\map_data\\gdt_seabed_nopx.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=1;\n\
 }};\n\
 class Stage4 {{\n\
 \ttexture=\"a3\\map_data\\gdt_seabed_co.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=2;\n\
 }};\n\
 class Stage5 {{\n\
 \ttexture=\"a3\\map_data\\gdt_grass_green_nopx.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=1;\n\
 }};\n\
 class Stage6 {{\n\
 \ttexture=\"a3\\map_data\\gdt_grass_green_co.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=2;\n\
 }};\n\
 class Stage7 {{\n\
 \ttexture=\"a3\\map_data\\gdt_rock_nopx.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=1;\n\
 }};\n\
 class Stage8 {{\n\
 \ttexture=\"a3\\map_data\\gdt_rock_co.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=2;\n\
 }};\n\
 class Stage9 {{\n\
 \ttexture=\"a3\\map_data\\gdt_concrete_nopx.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=1;\n\
 }};\n\
 class Stage10 {{\n\
 \ttexture=\"a3\\map_data\\gdt_concrete_co.paa\";\n\
-\ttexGen=0;\n\
+\ttexGen=2;\n\
 }};\n"
     )
 }
