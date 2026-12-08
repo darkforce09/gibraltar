@@ -446,7 +446,7 @@ mockup_height_tiers_m = [14.0, 24.0, 42.0, 72.0]
 mockup_color_variant_top_n = 24
 
 [workshop]
-version = "0.1.0"
+version = "0.2.0"
 prefix = "gibraltar"
 title = "Strait of Gibraltar 49.15km (WIP)"
 language = "english"

@@ -5,7 +5,7 @@ A 1:1 real-world Arma 3 terrain covering the **49.15 km × 49.15 km Strait of Gi
 ## Current WIP Features
 - **1:1 Elevation & Bathymetry**: Copernicus GLO-30 + HD IGN/Gibraltar core DEM with coastal bathymetry and Rock of Gibraltar cliff meshes.
 - **High-Resolution Satellite & Surface Masks**: 13×13 cloud-free PNOA + Esri + HD Gibraltar satellite layers.
-- **Full-Map Building Massing**: Detailed Gibraltar hero landmarks plus oriented mockup cubes for all buildings across Gibraltar, the Spanish Bay, Ceuta, Tarifa, and Northern Morocco.
+- **Full-Map Building Massing**: Detailed Gibraltar hero landmarks plus 128 instanced 6-LOD roof-anchored building archetypes (with shadows, PhysX collision, View Geometry, and rooftop roadways) covering Gibraltar, the Spanish Bay, Ceuta, Tarifa, and Northern Morocco.
 - **Road Network & Vegetation**: Core + outer Strait road network and Mediterranean vegetation scatter.
 - **Zero External Mod Dependencies**: Requires only vanilla Arma 3 (`A3_Map_Altis`, `A3_Data_F`, `A3_Structures_F`).
 
