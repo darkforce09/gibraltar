@@ -10,7 +10,7 @@ use gibraltar_arma::imagery::{
     save_world_overview_pngs,
 };
 use gibraltar_arma::toolchain::ToolchainRunner;
-use gibraltar_core::config::{EnvConfig, ProjectConfig, WorkspacePaths};
+use gibraltar_core::config::{EnvConfig, ProjectConfig, WorkspacePaths, World49KmConfig};
 use gibraltar_ingest::rasters::{download_esri_epsg25830_export, download_ign_pnoa_wms_tile};
 use rayon::prelude::*;
 use tokio::sync::Semaphore;
@@ -41,11 +41,11 @@ pub fn build_layers_stage(
         && layers_dir.is_dir()
         && data_dir.join("picturemap_ca.paa").is_file()
         && count_ext(&layers_dir, "paa") == expected_tiles * 2
-        && count_ext(&layers_dir, "rvmat") == expected_tiles
     {
+        let refreshed = refresh_layer_rvmats(world_name, w, &layers_dir)?;
         info!(
             tiles = expected_tiles,
-            "reusing cached 49.15 km layer PAAs & RVMATs"
+            refreshed, "reusing cached 49.15 km layer PAAs (verified RVMATs)"
         );
         return Ok(());
     }
@@ -210,6 +210,32 @@ pub fn build_layers_stage(
     );
     ToolchainRunner::from_env(env).convert_pngs_to_paa_parallel(&pngs)?;
     Ok(())
+}
+
+fn refresh_layer_rvmats(
+    world_name: &str,
+    world_cfg: &World49KmConfig,
+    layers_dir: &Path,
+) -> PipelineResult<usize> {
+    let n = world_cfg.num_tiles();
+    let mut refreshed = 0usize;
+    for tx in 0..n {
+        for ty in 0..n {
+            let rvmat_path = layers_dir.join(format!("p_{tx:03}-{ty:03}.rvmat"));
+            let expected = render_layer_rvmat(world_name, world_cfg, tx, ty);
+            let up_to_date = std::fs::read_to_string(&rvmat_path)
+                .ok()
+                .is_some_and(|existing| existing == expected);
+            if !up_to_date {
+                std::fs::write(&rvmat_path, expected).map_err(|source| PipelineError::Io {
+                    path: rvmat_path,
+                    source,
+                })?;
+                refreshed += 1;
+            }
+        }
+    }
+    Ok(refreshed)
 }
 
 fn count_ext(dir: &Path, ext: &str) -> usize {
