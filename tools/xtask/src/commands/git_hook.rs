@@ -4,6 +4,7 @@ use std::path::Path;
 
 const PRE_COMMIT_SCRIPT: &str = "#!/usr/bin/env sh
 set -eu
+CARGO_BUILD_JOBS=4 cargo xtask check commit-scope
 CARGO_BUILD_JOBS=4 cargo xtask check fmt
 CARGO_BUILD_JOBS=4 cargo xtask check laws
 CARGO_BUILD_JOBS=4 cargo xtask check code-map

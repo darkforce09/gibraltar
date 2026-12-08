@@ -17,7 +17,7 @@
 | `gibraltar_ingest` | `io` | [`/crates/gibraltar_ingest`](/crates/gibraltar_ingest/README.md) | 19 |
 | `gibraltar_pipeline` | `pipeline` | [`/crates/gibraltar_pipeline`](/crates/gibraltar_pipeline/README.md) | 31 |
 | `gibraltar_spatial` | `domain` | [`/crates/gibraltar_spatial`](/crates/gibraltar_spatial/README.md) | 50 |
-| `xtask` | `repo-tool` | [`/tools/xtask`](/tools/xtask/README.md) | 23 |
+| `xtask` | `repo-tool` | [`/tools/xtask`](/tools/xtask/README.md) | 25 |
 
 ## `gibraltar_arma` (`arma`)
 
@@ -247,10 +247,12 @@ Repository governance, static laws, code-map generator, and CI runner (`cargo xt
 | [`/tools/xtask/src/code_map/render.rs`](/tools/xtask/src/code_map/render.rs) | Deterministic Markdown renderer for `/documentation/architecture/code_map.md`. |
 | [`/tools/xtask/src/code_map/scan.rs`](/tools/xtask/src/code_map/scan.rs) | Workspace Rust source scanner for extracting crate roles and `//!` module doc summaries. |
 | [`/tools/xtask/src/code_map/tests.rs`](/tools/xtask/src/code_map/tests.rs) | Unit tests for `code_map` doc extraction and rendering. |
+| [`/tools/xtask/src/commands/commit_scope.rs`](/tools/xtask/src/commands/commit_scope.rs) | Pre-commit scope guardrail (`cargo xtask check commit-scope`): prevents accidental multi-feature mega-commits while allowing normal single-iteration changes without friction. |
 | [`/tools/xtask/src/commands/git_hook.rs`](/tools/xtask/src/commands/git_hook.rs) | Git pre-commit hook installer (`cargo xtask install-hooks`). |
 | [`/tools/xtask/src/commands/mod.rs`](/tools/xtask/src/commands/mod.rs) | Shared runner utilities for `cargo xtask` commands. |
 | [`/tools/xtask/src/commands/process.rs`](/tools/xtask/src/commands/process.rs) | Subprocess execution with bounded build and test concurrency (`CARGO_BUILD_JOBS=4`, `RUST_TEST_THREADS=4`). |
 | [`/tools/xtask/src/commands/repo_paths.rs`](/tools/xtask/src/commands/repo_paths.rs) | Repository root discovery anchored by `.repository_root`. |
+| [`/tools/xtask/src/commands/tests.rs`](/tools/xtask/src/commands/tests.rs) | Unit tests for `xtask` command helpers (`commit-scope` evaluation). |
 | [`/tools/xtask/src/laws/cargo_manifest.rs`](/tools/xtask/src/laws/cargo_manifest.rs) | Zero-dependency Cargo manifest parser for reading workspace members, roles, and dependencies. |
 | [`/tools/xtask/src/laws/central_env_config.rs`](/tools/xtask/src/laws/central_env_config.rs) | Law `central-env-config`: bans `std::env::var`, `std::env::var_os`, and `dotenvy` outside `crates/gibraltar_core/src/config/env.rs`. |
 | [`/tools/xtask/src/laws/crate_anatomy.rs`](/tools/xtask/src/laws/crate_anatomy.rs) | Law `crate-anatomy`: enforces workspace manifest inheritance, `[lints] workspace = true`, `#![forbid(unsafe_code)]`, and top-level `//!` module doc on every Rust source file. |

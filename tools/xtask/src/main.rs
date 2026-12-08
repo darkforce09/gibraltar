@@ -10,11 +10,12 @@ mod laws;
 use std::path::Path;
 use std::process::ExitCode;
 
-use commands::{git_hook, process, repo_paths};
+use commands::{commit_scope, git_hook, process, repo_paths};
 
 const USAGE: &str = "usage: cargo xtask <command>
 
 commands:
+  check commit-scope             verify staged diff stays within single-iteration size ceiling
   check fmt                      cargo fmt --all -- --check
   check clippy                   cargo clippy --locked --all-targets --workspace -- -D warnings
   check test                     cargo test --locked --workspace
@@ -22,7 +23,7 @@ commands:
   check code-map                 verify /documentation/architecture/code_map.md is up to date
   check all                      fmt, clippy, test, laws, code-map; stops at first failure
   code-map                       regenerate /documentation/architecture/code_map.md
-  install-hooks                  install git pre-commit hook (fmt + laws + code-map)
+  install-hooks                  install git pre-commit hook (commit-scope + fmt + laws + code-map)
   help                           print this message";
 
 const FMT: &[&str] = &["fmt", "--all", "--", "--check"];
@@ -70,6 +71,7 @@ fn check(root: &Path, target: &str, rest: &[&str]) -> Result<u8, String> {
         return Err(format!("`check {target}` takes no arguments\n\n{USAGE}"));
     }
     match target {
+        "commit-scope" => commit_scope::check(root),
         "fmt" => process::run(root, "cargo", FMT),
         "clippy" => process::run(root, "cargo", CLIPPY),
         "test" => process::run(root, "cargo", TEST),
