@@ -112,3 +112,59 @@ fn oprw_peak_capper_skips_abpackets_and_filters_dense_peaks() {
     let after = std::fs::read(&wrp).expect("read after");
     assert!(after.ends_with(b"TAIL"));
 }
+
+#[test]
+fn wrp_8wvr_negative_yaw_matches_blender_ccw_obb_rotation() {
+    let paths = WorkspacePaths::discover();
+    let tmp = paths.ensure_tmp_dir().expect("tmp");
+    let td = tempfile::tempdir_in(tmp).expect("tempdir");
+    let wrp = td.path().join("yaw.wrp");
+
+    // Blender OBB rotated +30 deg CCW -> Arma 8WVR yaw_deg = -30.0 deg (330.0 deg CW).
+    let objs = vec![WrpObjectPlacement {
+        model: "gibraltar_assets\\skyline\\arch_test.p3d".to_owned(),
+        x: 1000.0,
+        y: 25.0,
+        z: 2000.0,
+        yaw_deg: 330.0,
+        scale: 1.0,
+    }];
+    write_8wvr_from_slice(
+        &wrp,
+        WrpHeaderSpec {
+            layer_x: 1,
+            layer_y: 1,
+            map_x: 2,
+            map_y: 2,
+            layer_cell_size_m: 6.0,
+        },
+        &[0.0f32; 4],
+        &[0u16; 1],
+        &[String::new()],
+        &objs,
+    )
+    .expect("write 8wvr");
+
+    let data = std::fs::read(&wrp).expect("read wrp");
+    // Header(24) + heights(16) + mat_idx(2) + mat_count(4) + empty_mat_term(4) = offset 50
+    let off = 24 + 16 + 2 + 4 + 4;
+    let mut m = [0.0f32; 12];
+    for (i, slot) in m.iter_mut().enumerate() {
+        let s = off + i * 4;
+        *slot = f32::from_le_bytes([data[s], data[s + 1], data[s + 2], data[s + 3]]);
+    }
+    // Transform local point p=(px, py, pz) using ru_bin's mapinfo::transform_point layout:
+    // world_x = m[0]*px + m[3]*py + m[6]*pz + m[9]
+    // world_z = m[2]*px + m[5]*py + m[8]*pz + m[11]
+    let cos30 = 30.0f32.to_radians().cos();
+    let sin30 = 30.0f32.to_radians().sin();
+    // Local +X=(1,0,0) -> (cos30, 0, +sin30)
+    assert!((m[0] - cos30).abs() < 1e-5, "m[0]={}", m[0]);
+    assert!((m[2] - sin30).abs() < 1e-5, "m[2]={}", m[2]);
+    // Local +Z=(0,0,1) -> (-sin30, 0, cos30)
+    assert!((m[6] + sin30).abs() < 1e-5, "m[6]={}", m[6]);
+    assert!((m[8] - cos30).abs() < 1e-5, "m[8]={}", m[8]);
+    assert!((m[9] - 1000.0).abs() < 1e-4);
+    assert!((m[10] - 25.0).abs() < 1e-4);
+    assert!((m[11] - 2000.0).abs() < 1e-4);
+}

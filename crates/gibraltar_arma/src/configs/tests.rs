@@ -24,17 +24,32 @@ fn configs_render_cleanly_from_gibraltar_toml() {
             yaw_deg: 0.0,
             scale: 1.0,
             world_space: false,
+            radius_m: 18.0,
         }],
-        skyline: vec![CustomAssetPlacement {
-            model: "gibraltar_assets\\skyline\\sky_c100_100_p0.p3d".to_owned(),
-            stem: Some("sky_c100_100_p0".to_owned()),
-            x: 33_000.0,
-            y: 0.0,
-            z: 33_000.0,
-            yaw_deg: 0.0,
-            scale: 1.0,
-            world_space: true,
-        }],
+        skyline: vec![
+            CustomAssetPlacement {
+                model: "gibraltar_assets\\skyline\\arch_080x135_h14_c0.p3d".to_owned(),
+                stem: Some("arch_080x135_h14_c0".to_owned()),
+                x: 33_000.0,
+                y: 25.0,
+                z: 33_000.0,
+                yaw_deg: 42.0,
+                scale: 1.0,
+                world_space: true,
+                radius_m: 7.8,
+            },
+            CustomAssetPlacement {
+                model: "gibraltar_assets\\skyline\\arch_080x135_h14_c0.p3d".to_owned(),
+                stem: Some("arch_080x135_h14_c0".to_owned()),
+                x: 33_040.0,
+                y: 26.0,
+                z: 33_020.0,
+                yaw_deg: 132.0,
+                scale: 1.0,
+                world_space: true,
+                radius_m: 7.8,
+            },
+        ],
         ..Default::default()
     };
 
@@ -44,7 +59,7 @@ fn configs_render_cleanly_from_gibraltar_toml() {
     let assets_cpp =
         std::fs::read_to_string(td.path().join("assets/config.cpp")).expect("read assets");
     assert!(assets_cpp.contains("class Land_moorish_castle: House_F"));
-    assert!(assets_cpp.contains("class Land_sky_c100_100_p0: House_F"));
+    assert!(assets_cpp.contains("class Land_arch_080x135_h14_c0: House_F"));
 
     let n_kp = write_world_configs(&td.path().join("world"), &td.path().join("mod"), &cfg)
         .expect("world config");

@@ -29,6 +29,9 @@ pub struct CustomAssetPlacement {
     /// When `true`, `(x, y, z)` are already in 49.15 km world-local metres rather than 24.58 km core-local.
     #[serde(default)]
     pub world_space: bool,
+    /// Optional footprint exclusion radius (metres) used to keep scattered trees outside buildings.
+    #[serde(default)]
+    pub radius_m: f64,
 }
 
 fn default_scale() -> f64 {

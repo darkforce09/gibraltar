@@ -35,13 +35,14 @@ pub fn build_wrp_stage(
     let mut dem_reader = RawF32Heightfield::open(&dem.raw_su_path, w.grid_size, w.cell_size_m)?;
     let mut objects: Vec<WrpObjectPlacement> = Vec::new();
     let mut hero_exclusions: Vec<(f64, f64, f64)> = Vec::new();
+    let mut building_blocked_8m: HashSet<(i32, i32)> = HashSet::new();
 
     // 1. Custom Gibraltar P3Ds shifted into 49.15 km world space.
-    for (is_hero, list) in [
-        (true, &manifest.heroes),
-        (true, &manifest.authored),
-        (false, &manifest.cliffs),
-        (false, &manifest.skyline),
+    for (is_hero, is_building, list) in [
+        (true, true, &manifest.heroes),
+        (true, true, &manifest.authored),
+        (false, false, &manifest.cliffs),
+        (false, true, &manifest.skyline),
     ] {
         for item in list {
             let (ox, oz) = if item.world_space {
@@ -60,6 +61,16 @@ pub fn build_wrp_stage(
             });
             if is_hero {
                 hero_exclusions.push((ox, oz, 18.0));
+            }
+            if is_building {
+                let rad = if item.radius_m > 0.0 {
+                    item.radius_m + 3.0
+                } else if is_hero {
+                    18.0
+                } else {
+                    10.0
+                };
+                mark_blocked_circle(&mut building_blocked_8m, ox, oz, rad, 8.0);
             }
         }
     }
@@ -94,6 +105,10 @@ pub fn build_wrp_stage(
             if hero_exclusions
                 .iter()
                 .any(|&(hx, hz, hr)| (fx - hx).powi(2) + (fz - hz).powi(2) < hr * hr)
+            {
+                continue;
+            }
+            if building_blocked_8m.contains(&((fx / 8.0).floor() as i32, (fz / 8.0).floor() as i32))
             {
                 continue;
             }
@@ -177,6 +192,10 @@ pub fn build_wrp_stage(
             if gz < 2.5 {
                 continue;
             }
+            if building_blocked_8m.contains(&((fx / 8.0).floor() as i32, (fz / 8.0).floor() as i32))
+            {
+                continue;
+            }
             let u_v = rng.next_f64();
             let biome = if gz > 200.0 {
                 if u_v < 0.72 {
@@ -241,6 +260,29 @@ pub fn build_wrp_stage(
         "wrote 49.15 km 8WVR world file"
     );
     Ok(objects.len())
+}
+
+fn mark_blocked_circle(
+    grid: &mut HashSet<(i32, i32)>,
+    cx: f64,
+    cz: f64,
+    radius_m: f64,
+    cell_m: f64,
+) {
+    let min_gx = ((cx - radius_m) / cell_m).floor() as i32;
+    let max_gx = ((cx + radius_m) / cell_m).floor() as i32;
+    let min_gz = ((cz - radius_m) / cell_m).floor() as i32;
+    let max_gz = ((cz + radius_m) / cell_m).floor() as i32;
+    let r2 = (radius_m + 0.5 * cell_m).powi(2);
+    for gx in min_gx..=max_gx {
+        let px = (gx as f64 + 0.5) * cell_m;
+        for gz in min_gz..=max_gz {
+            let pz = (gz as f64 + 0.5) * cell_m;
+            if (px - cx).powi(2) + (pz - cz).powi(2) <= r2 {
+                grid.insert((gx, gz));
+            }
+        }
+    }
 }
 
 fn choose_biome_variant<'a>(
