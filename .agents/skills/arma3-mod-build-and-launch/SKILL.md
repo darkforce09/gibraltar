@@ -24,7 +24,7 @@ CARGO_BUILD_JOBS=4 cargo build --locked --release -p gibraltar_cli
 # 1. Cache outer 49.15 km Strait buildings (Ceuta, Tarifa, Morocco) from Overture Maps
 ./target/release/gibraltar mod outer-buildings
 
-# 2. Export heroes, authored P3Ds, 60 Rock cliffs, and 49.15 km OBB mockup cube cells
+# 2. Export heroes, authored P3Ds, 60 Rock cliffs, and ~128 instanced 49.15 km OBB mockup archetypes
 ./target/release/gibraltar blender export-p3ds
 
 # 3. Full 6-stage mod build (or run stages individually below)
@@ -69,20 +69,22 @@ Never violate or silently relax these constraints:
 - **Road Shapefile & Stutter Prevention**:
   - Every `roads.shp` X coordinate requires `+200,000.0 m` false easting (`arma3_false_easting_m`), `.dbf` integer fields `ID` and `ORDER`, and matching `roadslib.cfg` (`Road0001..Road0005`).
   - Filter strictly to drivable road classes (drop `service`/`pedestrian`/`track`/`footway`/`path`) and RDP-simplify (`1.2 m`) to prevent `No more slot to add roadlink connection` movement stutters.
-- **Object Placement Height Convention**:
-  - Custom P3Ds set Geometry LOD property `autocenter = 0` (`class = house`, `map = house`, `canocclude = 1`, `dammage = no`) so WRP `Y = ground_z` directly.
-  - Vanilla `plants_f.pbo` trees use `autocenter = 1`, so WRP `Y = ground_z + boundingCenterY * scale` (exact ODOL v73 values live in `gibraltar.toml` under `[world_49km.biomes.*]`).
+- **Object Placement Height, Scale & Yaw Convention**:
+  - Static WRP buildings **must use `scale = 1.0`** (non-1.0 scaling on WRP `house` models breaks PhysX `Geometry`/`Fire`/`Roadway` collisions).
+  - Custom P3Ds set Geometry LOD property `autocenter = 0` (`class = house`, `map = house`, `canocclude = 1`, `dammage = no`) and explicit `a3ob_mass = 50000.0` so WRP `Y` anchors directly to local `(0, 0, 0)`.
+  - Instanced mockup archetypes (`arch_{s}x{l}_h{h}_c{v}.p3d`, `~128` P3Ds, `<= 38 m` max span) are **roof-anchored** (`Z ∈ [-ht, 0]`, `Roadway` at `Z = 0`), placed at `Y = z_ground_top + h`, `scale = 1.0`, clockwise `8WVR` yaw `wrp_yaw_deg = (-deg(eff_yaw)) % 360`, and `world_space = true` (bypassing the `(+14496, +24576)` core shift).
+  - Vanilla `plants_f.pbo` trees use `autocenter = 1`, so WRP `Y = ground_z + boundingCenterY * scale` (exact ODOL v73 values live in `gibraltar.toml` under `[world_49km.biomes.*]`). Both core and outer trees are excluded from placed building footprints via `building_blocked_8m`.
   - Pre-rotating hero/authored P3Ds in Blender lets WRP placements use identity yaw (`yaw_deg = 0.0`).
-  - World-space 49.15 km mockup cells set `world_space = true` in `placements_custom.json` to bypass the `(+14496, +24576)` core shift.
 - **Arma 3 HDR Albedo Calibration (Anti-Blowout)**:
   - Satellite layers: `gain = 0.72, gamma = 1.12, saturation = 0.92`; RVMAT `ambient/diffuse = 0.75, forcedDiffuse = 0.0`.
   - Building palettes: `gain = 0.64, gamma = 1.15, max_v = 178`. Cliffs: `gain = 0.68, gamma = 1.12`.
 - **Config Trap Fixes**:
   - `class Grid: Grid` must define `Zoom1`..`Zoom3` with numeric `zoomMax = 1000000` (never `1e30`, which `armake2` rapifies as a string).
   - Every `SecondaryAirports` subclass must include `ilsTaxiIn[] = {}; ilsTaxiOff[] = {};` to avoid blocking startup popups.
-  - Every custom building P3D needs a matching `Land_<p3d_stem>` class in `gibraltar_assets/config.cpp` to avoid `house, config class missing` RPT spam.
-- **Draw-Call & LOD Discipline**:
-  - DX11 Arma 3 is CPU draw-call bound, not object-count bound. Keep single-object span `<= 40 m` where practical, batch mockup cubes into `200–250 m` cells (`<= 25–40` buildings/cell), and include distant LODs (`LOD1/3/8` heroes, `LOD1/4/12` cliffs `<= 2400f`).
+  - Every custom building P3D needs a matching `Land_<p3d_stem>` class in `gibraltar_assets/config.cpp` (deduplicated per unique model stem) to avoid `house, config class missing` RPT spam.
+- **Draw-Call, Span & Streaming Discipline**:
+  - Keep every static building model span `<= 38 m` (well under Arma 3's `50 m` visibility/culling/PhysX threshold) and share a compact catalog of `~128` instanced `6-LOD` archetypes (`LOD 1`, `ShadowVolume 0`, `Geometry` + `a3ob_mass`, `Fire`, `View`, `Roadway`) referencing one shared `gibraltar_palette_co.paa` (`52 MB` `gibraltar_assets.pbo`, `0.39 s` `rubin` binarization).
+  - Under Linux Proton, pass external mods outside `$ARMA3` in `-mod=` using Windows `Z:\...` backslash paths (Unix `/...` paths are silently ignored by `arma3_x64.exe`).
 
 ## 3. Live Arma 3 Linux/Proton Launch & RPT Verification
 

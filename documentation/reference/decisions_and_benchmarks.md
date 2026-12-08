@@ -16,7 +16,7 @@ Permanent record of the locked design decisions, measured baselines, and deferre
 | **Google 3D Tiles Access** | **Cesium ion Community `Asset 2275207`** (`.env` `CESIUM_ION_TOKEN`) | Official free path to Google Photorealistic 3D Tiles with no Google Cloud billing / BankID requirement; arrives already Draco-decoded (`0 / 17,749` Draco). |
 | **Canonical Entity Identity** | **Overture Maps GERS UUIDs + WAL `WITHOUT ROWID` SQLite (`gibraltar_world.db`)** | Preserves upstream 128-bit GERS IDs (`99.69%` Tier-1 OSM join), links `BuildingPart`s, and streams `512 m` cells under `~2 GB` RAM for `1.2M–2.0M` future entities. |
 | **Building Reconstruction** | **Per-building CGAL 6.2.1 KSR (`native/cgal_ksr`) + Stage 3 Ortho Facades** | Preserves unique overhangs, balconies, exterior stairs, real colors, and scales to enterable `--interior-mode shell` buildings. Rejected raw QEM decimation, footprint-only `3DBAG/roofer`, pure-Rust reimplementation of 3D space partitioning, and city-block merging for detailed Gibraltar buildings. |
-| **Map-Wide Building Massing** | **Compact `200–250 m` OBB mockup cell P3Ds (`4,143` cells / `52,788` cubes)** | Exact OBB footprint + height + `-2.5 m` slope skirt + 4 LODs (`LOD1 + Geo + Fire + Roadway`), low draw calls (`130,781` WRP objects total), binarizes in `~2 s` via `rubin`. |
+| **Map-Wide Building Massing** | **Instanced 1:1 unscaled (`scale = 1.0`) roof-anchored mockup archetypes (`128` P3Ds / `60,436` `<= 38 m` modules)** | Replaced `4,143` unique `200–250 m` `sky_*.p3d` cells (`145.5 MB` ODOL, `71%` exceeding Arma 3's `50 m` span limit) with `128` instanced `6-LOD` archetypes (`1.1 MB` ODOL total, `52 MB` `gibraltar_assets.pbo`, `134` `Land_*` classes, `0.39 s` `rubin` binarization, `ShadowVolume 0` + `Geometry` with `a3ob_mass` + `Fire` + `View` + `Roadway`, `100%` grounded on slopes). |
 | **Steam Workshop Publishing** | **Hybrid `rubin` + `armake2` + `hemtt 1.24.0` (`--no-bin --no-rap --no-archive`)** | Native Linux signing + unlisted Steam Workshop upload (`publishedid = 3852441974`), avoiding Windows `Publisher.exe` and `binarize.exe`. |
 | **Tooling & Config Architecture** | **Pure-Rust CLI (`gibraltar`) + declarative [`/gibraltar.toml`](/gibraltar.toml) + Blender-only `/scripts/blender/`** | Eliminates duplicate standalone Python pipelines and hardcoded paths; enforced by all 11 `cargo xtask check laws`. |
 | **Blender Master Scene** | **Single canonical 49.15 km `blend/gibraltar_24km.blend`** | Upgraded in-place on core-local origin `(270000, 3993500)` with 12 toggleable collections; avoids drifting duplicate `.blend` pipelines. |
@@ -75,18 +75,43 @@ RAM scales linearly at `~2.4 GiB` base + `~480 B/object`.
 
 - **Phase 4 `@gibraltar v0.1.0` Unlisted Steam Workshop Release (`3852441974`):** `698.72 MB` total (`gibraltar_gibraltar.pbo` `526.0 MB` + `gibraltar_gibraltar_assets.pbo` `206.7 MB`), **`52,788`** OBB mockup cubes across **`4,143`** 4-LOD cell P3Ds + `5` heroes + `1` authored (`King's Bastion Leisure Centre`) + `60` cliffs (`4,209` custom P3Ds), **`130,781`** WRP objects (`rubin` P3Ds `~2 s`, WRP `~37 s`, peaks `81,597 → 300`), GitHub Actions CI (`ubuntu-24.04` + `windows-2022`) passing (`58/58` tests, `11/11` laws).
 
+### 2.5 Live Arma 3 Before-vs-After Building Optimization Benchmark (`128` Archetypes vs. `4,143` `sky_*` Cells)
+
+Measured live on Linux `GE-Proton11-7-arma` (`arma3_x64.exe`, RTX 3070, `1538×763` windowed, `-malloc=mimalloc_v250_20260820 -hugePages`) via `tbd_mcp`:
+
+| Packaging & Asset Metric | Before (`v0.1.0` `sky_*` Cells) | After (`arch_*` Archetypes) | Change |
+|---|---:|---:|---|
+| Unique skyline `.p3d` files | `4,143` | **`128`** | **−96.9%** |
+| Binarized `skyline/` ODOL payload | `145.5 MB` | **`1.1 MB`** | **132× smaller** |
+| `gibraltar_assets.pbo` / Total mod size | `198 MB` / `724 MB` | **`52 MB`** / **`564 MB`** | **−74% assets** (`50 MB` is 60 cliffs) |
+| `Land_*` `CfgVehicles` classes | `4,149` | **`134`** | **−96.8%** |
+| Buildings exceeding Arma's `50 m` span | `2,944` (`71%`) | **`0` (`0%`, max `38 m`)** | **−100%** |
+| `rubin` P3D binarization time | `~2.0 s` | **`0.39 s`** | **~5× faster** |
+| LODs per mockup building | `4` (no Shadow / View / mass) | **`6`** (+ `ShadowVolume 0`, `View`, `a3ob_mass`) | Full gameplay parity |
+| Core trees filtered from building footprints | `0` (`36,572` placed) | **`7,628` filtered (`28,944` placed)** | Zero trees inside buildings |
+| Live grounding audit (`4` urban zones) | — | **`6,462 / 6,462` (`100%` grounded)** | `0` floating archetypes, `0` RPT errors |
+
+| Live Static Scene (PvP `VD 3.8k / OVD 2.5k` · User `VD 27k / OVD 7.9k`) | Before (`sky_*`) | After (`arch_*`) | Notes |
+|---|---:|---:|---|
+| Open Strait (Sea Baseline) | `413.9` · `75.9 FPS` | `411.0` · `74.3 FPS` | Sea baseline |
+| Gibraltar Old Town (`150 m` AGL) | `321.7` · `46.0 FPS` | **`330.0`** · `45.7 FPS` | `+8.3 FPS` at PvP VD (`7,628` overlapping trees removed) |
+| Gibraltar Ground (`15 m` Clutter) | `303.3` · `50.0 FPS` | `291.8` · `48.8 FPS` | Full `ShadowVolume 0` + `View Geometry` active |
+| La Línea Dense Urban (`120 m` AGL) | `404.8` · `51.2 FPS` | `310.9` · `47.6 FPS` | `~10×` more individual instances + real-time shadows; still `311 FPS` at PvP VD |
+| Algeciras → Rock (`120 m` AGL) | `402.5` · `48.4 FPS` | `389.3` · `47.6 FPS` | Steady |
+| Ceuta Outer Mockups (`120 m` AGL) | `402.9` · `64.6 FPS` | `348.5` · `64.5 FPS` | Steady (`0` hitches) |
+
 ---
 
 ## 3. Known Open Gaps & Tracked Follow-Ups
 
 ### Minor Code & Config Findings From Forensic Audit
-1. **Runway 27 north-edge coordinate (`gibraltar.toml`):** `ils_local_core = [17460.0, 9950.0]` and keyplace `"Runway 27 (Airport)"` `(18320, 9950)` currently sample `-13.74 m` (water north of the runway) in `gibraltar_49km_su.f32`, while `y = 9700..9800` sits on the `+7.50 m` deck — verify and shift south if needed.
+1. **Runway 27 north-edge coordinate (`gibraltar.toml`):** `ils_local_core = [17460.0, 9950.0]` and keyplace `"Runway 27 (Airport)"` `(18320, 9950)` currently sample `-14.04 m` (water north of the runway) live in-engine, while `y = 9750` sits on the `+7.50 m` deck — verify and shift south if needed.
 2. **Cargo parallelism default (`/.cargo/config.toml`):** Currently defines only `[alias] xtask`; adding `[build] jobs = 4` would enforce bounded builds automatically on raw `cargo` invocations outside `xtask`/CI.
-3. **Blender script hygiene:** `scripts/blender/import_world_24km.py` (`L110, L132`) still sets `mat.use_nodes = True` unconditionally (Blender 6.0 deprecation warning); `scripts/blender/export_mod_p3ds.py` (`L1019`) retains an O(N²) `bm.faces` loop (fine at `<= 40` cubes/cell, hazardous if `mockup_max_per_cell` rises); `preview_phase3.py` left one empty A3OB temp collection.
+3. **Blender & hero slope hygiene:** `scripts/blender/import_world_24km.py` (`L110, L132`) still sets `mat.use_nodes = True` unconditionally (Blender 6.0 deprecation warning); `preview_phase3.py` left one empty A3OB temp collection; Stage-3 hero `Land_bldg_52b1fff5` (Prior Park School, on a steep Rock slope) has its downhill corner `+7.81 m` above terrain and needs a foundation skirt when Stage-3 hero P3Ds are rebuilt.
 4. **Public repository licensing & protection:** [`/Cargo.toml`](/Cargo.toml) declares `license = "UNLICENSED"` with no root `LICENSE` file; `main` has no GitHub branch protection rules yet; `.gitattributes` uses plain `binary` (not LFS) for `/assets/p3d/*.p3d` — decide on Git LFS before committing large batches of authored `.p3d` files.
 
 ### Pipeline & Content Follow-Ups (See Also [`/ROADMAP.md`](/ROADMAP.md))
 5. **Stage 4 Arma 3 `.p3d` Stack for Stage 3 Facades & Full Gibraltar Batch:** Build the multi-LOD `.p3d` + `model.cfg` hinged `door_N` exporter for Stage 3 meshes and scale CGAL KSR + Stage 3 from the 5-building benchmark across all `2,726` Gibraltar buildings (with Overture height fallback for `10` empty-overlap / post-imagery buildings and optional area-adaptive `lambda ≈ 0.56–0.60` for compact rowhouses).
 6. **Playable 3D Tunnels & Cut-and-Cap `.p3d`s:** Export the existing 3D tunnel bores (`Kingsway`, `Dudley Ward`, `Keightley Way`, `Admiralty`) and terrain trench cut-caps from Blender into `@gibraltar` alongside OSM caves/bunkers.
-7. **Outer Strait Roads & Tree Exclusion Polish:** Run `gibraltar mod roads` (when Overpass is healthy) to populate `data/source/strait_outer_roads.json` for both `@gibraltar` and `blend/gibraltar_24km.blend`; extend outer-Strait tree exclusion beyond the 3 coarse `urban_zones` boxes to cover outer Overture footprints in Tarifa, Fnideq, Ksar es-Seghir, and Belyounech.
-8. **Workstation & Workshop Polish:** Persist `GIBRALTAR_RUBIN_BIN` in local `.env`; author a custom `workshop/preview.png`; run live in-game Arma 3 QA of Workshop item `3852441974` and GUI inspection of the rebuilt 1.6 GB `blend/gibraltar_24km.blend`; author custom `CfgWorlds::Lighting` and Mediterranean clutter.
+7. **Outer Strait Roads:** Run `gibraltar mod roads` (when Overpass is healthy) to populate `data/source/strait_outer_roads.json` for both `@gibraltar` and `blend/gibraltar_24km.blend`. (Core + outer building-footprint tree exclusion is now active in [`/crates/gibraltar_pipeline/src/mod_build/placement.rs`](/crates/gibraltar_pipeline/src/mod_build/placement.rs).)
+8. **Workstation & Workshop Polish:** Persist `GIBRALTAR_RUBIN_BIN` in local `.env`; author a custom `workshop/preview.png`; publish `@gibraltar v0.2.0` to Workshop item `3852441974` when ready; run GUI inspection of the rebuilt 1.6 GB `blend/gibraltar_24km.blend`; author custom `CfgWorlds::Lighting` and Mediterranean clutter.

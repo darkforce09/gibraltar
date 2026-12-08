@@ -59,7 +59,13 @@ Master catalog of every significant crash, engine ceiling, visual artifact, alig
 - **Wine `binarize_x64.exe` 0-byte silent exit:** Forward slashes (`Z:/...`) silently emit 0-byte `.wrp` → convert paths to Windows backslashes (`Z:\...`).
 - **`rubin info` fails on vanilla Arma 3 P3Ds:** `unsupported ODOL version 73 (want 75)` → parse ODOL v73 `ModelInfo` header directly (offset `pos + 96` for `boundingCenter`).
 - **Close-range clutter lag on oversized layer cells:** `224 m` layer cells (`@cyprus`) caused lag `< 100 m` AGL due to `CfgSurfaceCharacters` clutter density → keep standard `30–48 m` layer cells (`1024²` @ `48 m` on 49.15 km Gibraltar).
-- **`tbd_mcp` live inspection traps:** `camSetTarget` takes AGL (convert via `ASLToAGL`); heavy `eval_sqf` loops time out in 3DEN (use `editor_inspect_zone`); MP missions need `start_mp_preview` + `lobby_continue`.
+- **`tbd_mcp` live inspection traps:** `camSetTarget` takes AGL (convert via `ASLToAGL`); heavy `eval_sqf` loops time out in 3DEN (use `editor_inspect_zone`); MP missions need `start_mp_preview` + `lobby_continue`; under Linux Proton pass external `-mod=` directories using Windows `Z:\...` backslash paths (Unix `/...` paths are silently ignored by `arma3_x64.exe`).
+
+### 1.11 Static WRP Building Scale, `a3ob_mass`, Yaw Sign & Noon-Sun Floating Optical Illusion
+- **Non-1.0 WRP scale breaks collisions:** Static WRP `House_F` buildings **must** use `scale = 1.0`; non-uniform or scaled WRP building matrices corrupt PhysX `Geometry`/`Fire`/`Roadway` hulls. Use discrete 1:1 unscaled archetypes (`arch_{s}x{l}_h{h}_c{v}.p3d`) instead.
+- **Explicit Geometry LOD mass:** Create `bm.verts.layers.float.new("a3ob_mass")` (`50000.0 / n_verts`) before exporting `Geometry` LOD via A3OB so `rubin` emits non-zero ODOL `mass` and `inv_inertia` for PhysX.
+- **`8WVR` yaw convention:** `write_8wvr_from_raw_file` applies a clockwise Y-up matrix (`[cos, -sin; sin, cos]` on `(X, Z)`), so Blender CCW OBB angles map via `wrp_yaw_deg = (-math.degrees(eff_yaw)) % 360.0` (locked by unit test `wrp_8wvr_negative_yaw_matches_blender_ccw_obb_rotation`).
+- **Solar-noon shadow optical illusion vs. real grounding check:** At Gibraltar's default June 24 `12:00` noon sun (`77.4°` elevation), high-altitude 3DEN screenshots can make crisp `ShadowVolume 0` bases on pale slopes look like floating gaps. Always verify true grounding programmatically via `boundingBoxReal` + `modelToWorldWorld` vs. `getTerrainHeightASL` at all 4 footprint corners (`6,462 / 6,462` `arch_*` grounded) and street-level screenshots. Note: pre-existing Stage-3 hero `Land_bldg_52b1fff5` (Prior Park School) still overhangs its steep downhill slope by `+7.81 m` until Stage-3 hero skirts are added.
 
 ---
 
