@@ -150,6 +150,31 @@ def load_config(argv: list[str] | None = None) -> dict[str, Any]:
         "skyline_max_per_cell": int(payload.get("skyline_max_per_cell", bl.get("skyline_max_per_cell", 25))),
         "mockup_cell_m": float(payload.get("mockup_cell_m", bl.get("mockup_cell_m", 250.0))),
         "mockup_max_per_cell": int(payload.get("mockup_max_per_cell", bl.get("mockup_max_per_cell", 40))),
+        "mockup_max_span_m": float(payload.get("mockup_max_span_m", bl.get("mockup_max_span_m", 38.0))),
+        "mockup_short_bins_m": [
+            float(v)
+            for v in payload.get(
+                "mockup_short_bins_m",
+                bl.get("mockup_short_bins_m", [3.5, 5.5, 8.0, 11.5, 16.5, 24.0, 34.0]),
+            )
+        ],
+        "mockup_long_bins_m": [
+            float(v)
+            for v in payload.get(
+                "mockup_long_bins_m",
+                bl.get("mockup_long_bins_m", [4.0, 6.5, 9.5, 13.5, 19.0, 27.0, 38.0]),
+            )
+        ],
+        "mockup_height_tiers_m": [
+            float(v)
+            for v in payload.get(
+                "mockup_height_tiers_m",
+                bl.get("mockup_height_tiers_m", [14.0, 24.0, 42.0, 72.0]),
+            )
+        ],
+        "mockup_color_variant_top_n": int(
+            payload.get("mockup_color_variant_top_n", bl.get("mockup_color_variant_top_n", 24))
+        ),
         "world_shift_easting_m": float(payload.get("world_shift_easting_m", w49.get("shift_easting_m", 14496.0))),
         "world_shift_northing_m": float(payload.get("world_shift_northing_m", w49.get("shift_northing_m", 24576.0))),
         "world_grid_size": w_grid_size,

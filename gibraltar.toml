@@ -439,6 +439,11 @@ skyline_cell_m = 200.0
 skyline_max_per_cell = 25
 mockup_cell_m = 250.0
 mockup_max_per_cell = 40
+mockup_max_span_m = 38.0
+mockup_short_bins_m = [3.5, 5.5, 8.0, 11.5, 16.5, 24.0, 34.0]
+mockup_long_bins_m = [4.0, 6.5, 9.5, 13.5, 19.0, 27.0, 38.0]
+mockup_height_tiers_m = [14.0, 24.0, 42.0, 72.0]
+mockup_color_variant_top_n = 24
 
 [workshop]
 version = "0.1.0"

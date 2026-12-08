@@ -29,6 +29,14 @@ fn discovers_repo_root_and_loads_gibraltar_toml() {
     assert_eq!(cfg.workshop.prefix, "gibraltar");
     assert_eq!(cfg.blender.mockup_cell_m, 250.0);
     assert_eq!(cfg.blender.mockup_max_per_cell, 40);
+    assert_eq!(cfg.blender.mockup_max_span_m, 38.0);
+    assert_eq!(cfg.blender.mockup_short_bins_m.len(), 7);
+    assert_eq!(cfg.blender.mockup_long_bins_m.len(), 7);
+    assert_eq!(
+        cfg.blender.mockup_height_tiers_m,
+        vec![14.0, 24.0, 42.0, 72.0]
+    );
+    assert_eq!(cfg.blender.mockup_color_variant_top_n, 24);
 }
 
 #[test]

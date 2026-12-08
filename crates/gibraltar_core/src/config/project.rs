@@ -392,6 +392,16 @@ pub struct BlenderConfig {
     pub mockup_cell_m: f64,
     #[serde(default = "default_mockup_max_per_cell")]
     pub mockup_max_per_cell: usize,
+    #[serde(default = "default_mockup_max_span_m")]
+    pub mockup_max_span_m: f64,
+    #[serde(default = "default_mockup_short_bins_m")]
+    pub mockup_short_bins_m: Vec<f64>,
+    #[serde(default = "default_mockup_long_bins_m")]
+    pub mockup_long_bins_m: Vec<f64>,
+    #[serde(default = "default_mockup_height_tiers_m")]
+    pub mockup_height_tiers_m: Vec<f64>,
+    #[serde(default = "default_mockup_color_variant_top_n")]
+    pub mockup_color_variant_top_n: usize,
 }
 
 fn default_mockup_cell_m() -> f64 {
@@ -400,6 +410,26 @@ fn default_mockup_cell_m() -> f64 {
 
 fn default_mockup_max_per_cell() -> usize {
     40
+}
+
+fn default_mockup_max_span_m() -> f64 {
+    38.0
+}
+
+fn default_mockup_short_bins_m() -> Vec<f64> {
+    vec![3.5, 5.5, 8.0, 11.5, 16.5, 24.0, 34.0]
+}
+
+fn default_mockup_long_bins_m() -> Vec<f64> {
+    vec![4.0, 6.5, 9.5, 13.5, 19.0, 27.0, 38.0]
+}
+
+fn default_mockup_height_tiers_m() -> Vec<f64> {
+    vec![14.0, 24.0, 42.0, 72.0]
+}
+
+fn default_mockup_color_variant_top_n() -> usize {
+    24
 }
 
 /// Declarative Steam Workshop / HEMTT publishing configuration (`[workshop]` in `gibraltar.toml`).
